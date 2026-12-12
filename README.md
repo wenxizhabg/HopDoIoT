@@ -4,7 +4,7 @@ Hệ thống quản lý tủ giữ đồ tự động 3 ngăn sử dụng kiến
 
 ## 1. Kiến trúc phần cứng
 
-* **ESP32-C3 Trái (Khối điều khiển trung tâm) đọc đầu vào:**
+* **ESP32-C3 chính (Khối điều khiển trung tâm) đọc đầu vào:**
 
   * Đầu đọc thẻ RFID/NFC PN532 (I2C: SDA `IO2`, SCL `IO3`).
 
@@ -14,7 +14,7 @@ Hệ thống quản lý tủ giữ đồ tự động 3 ngăn sử dụng kiến
 
   * Tín hiệu (`IO4`) giám sát nguồn điện lưới để phát hiện mất điện và chuyển sang chạy pin.
 
-* **ESP32-C3 Phải (Khối giao diện và chấp hành) xuất đầu ra:**
+* **ESP32-C3 phụ (Khối giao diện và chấp hành) xuất đầu ra:**
 
   * Hiển thị giao diện người dùng (UI), các biểu tượng trạng thái và mã QR lên màn hình TFT 2.8 inch 320×240 (SPI: SCK `IO4`, MOSI `IO6`, CS `IO7`, DC `IO5`, RST `IO3`, BL `IO2`).
 
