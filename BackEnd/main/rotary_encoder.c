@@ -1,0 +1,69 @@
+#include "rotary_encoder.h"
+#include "driver/gpio.h"
+#include "freertos/idf_additions.h"
+#include "hal/gpio_types.h"
+#include "su_kien.h"
+
+// Định nghĩ chân của Rotary encoder
+#define CHAN_CLK GPIO_NUM_10
+#define CHAN_DT  GPIO_NUM_1
+#define CHAN_SW  GPIO_NUM_0
+
+// chiều phải: 11 01 00 10 11
+// chiều trái: 11 10 00 01 11
+//mới:  00   01  10  11
+//cũ:00  0   -1  +1   0
+//   01 +1    0   0  -1
+//   10 -1    0   0  +1
+//   11  0   +1  -1   0
+
+static int8_t bangHeSoTrangThaiNac [16] = {
+    0,  -1, +1,  0,
+    +1,  0,  0, -1,
+    -1,  0,  0, +1,
+    0,  +1, -1,  0,
+
+};
+
+static QueueHandle_t hangDoiSuKien;
+static uint8_t trangThaiNacCu = 0b11;     //(CLK,DT) = (CLK << 1) | DT
+static int8_t tongNacXoay;
+
+
+//Hàm xử lý ngắt từ việc xoay encoder rotary. 
+static void IRAM_ATTR ngatXoayEncoder (void *thamSo) {
+    uint8_t trangThaiNacMoi = (gpio_get_level(CHAN_CLK) << 1) | gpio_get_level(CHAN_DT);
+    if (trangThaiNacMoi == trangThaiNacCu) return;
+    
+    tongNacXoay += bangHeSoTrangThaiNac[(trangThaiNacCu << 2) | trangThaiNacMoi];
+    trangThaiNacCu = trangThaiNacMoi;
+
+    if (trangThaiNacMoi == 0b11) {
+        SuKien suKienXoay = {
+            .loaiSuKien = SU_KIEN_XOAY,
+            .giaTri = 0,
+        };
+        if (tongNacXoay >= 2) suKienXoay.giaTri = +1;
+        else if (tongNacXoay <= -2) suKienXoay.giaTri = -1;
+        tongNacXoay = 0;
+        if (suKienXoay.giaTri != 0) xQueueSendFromISR(hangDoiSuKien, &suKienXoay, NULL);  
+        // NULL: thoát ngắt quay về task cũ(thường là task IDLE), task của FSM chờ tới tick sau ( nên trễ tối đa 10 ms).
+        // có thể cải thiện để xong task này thfi chuyển qua task FSM ngay: truyền &canDoiTask; nếu = pdTRUE (vừa đánh thức task ưu tiên cao hơn)
+        // thì portYIELD_FROM_ISR() để thoát ngắt là chuyển ngay sang FSM.
+    };
+}
+
+void khoiTaoEncoder(QueueHandle_t hangDoi) {
+    hangDoiSuKien = hangDoi;
+    gpio_config_t cauHinhChanEncoder = {
+        .pin_bit_mask   = (1ULL << CHAN_CLK) | (1ULL << CHAN_DT),
+        .mode           = GPIO_MODE_INPUT,
+        .pull_up_en     = GPIO_PULLUP_ENABLE,
+        .pull_down_en   = GPIO_PULLDOWN_DISABLE,
+        .intr_type      = GPIO_INTR_ANYEDGE,
+    };
+    gpio_config(&cauHinhChanEncoder);
+    gpio_install_isr_service(0);
+    gpio_isr_handler_add(CHAN_CLK, ngatXoayEncoder, NULL);
+    gpio_isr_handler_add(CHAN_DT, ngatXoayEncoder, NULL);
+}
