@@ -1,2 +1,2 @@
-idf_component_register(SRCS "rotary_encoder.c" "states_transfer.c" "main.c"
+idf_component_register(SRC_DIRS "." "pn532" "rotary_encoder"
                     INCLUDE_DIRS ".")

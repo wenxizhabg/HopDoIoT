@@ -41,12 +41,12 @@ static void IRAM_ATTR ngatXoayEncoder (void *thamSo) {
     if (trangThaiNacMoi == 0b11) {
         SuKien suKienXoay = {
             .loaiSuKien = SU_KIEN_XOAY,
-            .giaTri = 0,
+            .giaTriNhan = 0,
         };
-        if (tongNacXoay >= 2) suKienXoay.giaTri = +1;
-        else if (tongNacXoay <= -2) suKienXoay.giaTri = -1;
+        if (tongNacXoay >= 2) suKienXoay.giaTriNhan = +1;
+        else if (tongNacXoay <= -2) suKienXoay.giaTriNhan = -1;
         tongNacXoay = 0;
-        if (suKienXoay.giaTri != 0) xQueueSendFromISR(hangDoiSuKien, &suKienXoay, NULL);  
+        if (suKienXoay.giaTriNhan != 0) xQueueSendFromISR(hangDoiSuKien, &suKienXoay, NULL);  
         // NULL: thoát ngắt quay về task cũ(thường là task IDLE), task của FSM chờ tới tick sau ( nên trễ tối đa 10 ms).
         // có thể cải thiện để xong task này thfi chuyển qua task FSM ngay: truyền &canDoiTask; nếu = pdTRUE (vừa đánh thức task ưu tiên cao hơn)
         // thì portYIELD_FROM_ISR() để thoát ngắt là chuyển ngay sang FSM.
