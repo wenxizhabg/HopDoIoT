@@ -17,6 +17,7 @@
 #define DIA_CHI     0x24            // định nghĩa địa chỉ của PN532 là 0x24
 #define TOC_DO      100000          // định nghĩa tốc độ của clock của PN532 là 100 kHz
 
+
 static i2c_master_bus_handle_t busI2c;      // tạo biến quản lý bus I2c
 static i2c_master_dev_handle_t pn532;       // tạo biến quản lý PN532 
 
@@ -51,14 +52,16 @@ static const uint8_t RF_CONFIG [] = { 0x00, 0x00, 0xFF, 0x06, 0xFA, 0xD4, 0x32, 
 static const uint8_t DO_THE [] = { 0x00, 0x00, 0xFF, 0x04, 0xFC, 0xD4, 0x4A, 0x01, 0x00, 0xE1, 0x00 };
 
 // Dò thẻ 1 lần. Có thẻ: chép UID vào uid, trả về độ dài UID. Không có thẻ: trả về 0.
-static uint8_t docUid (uint8_t uid[10]) {
+static uint8_t docUid (uint8_t uid[DO_DAI_UID]) {
     uint8_t phanHoi[24];        // trạng thái + frame phản hồi, đủ cho UID dài nhất 10 byte
     guiLenh(DO_THE, sizeof(DO_THE), phanHoi, sizeof(phanHoi));
 
     if (phanHoi[8] == 0) return 0;          // NbTg = 0: không có thẻ
 
     uint8_t doDaiUid = phanHoi[13];
-    memcpy(uid, &phanHoi[14], doDaiUid);
+    if (doDaiUid != DO_DAI_UID) return 0;       // thẻ 7/10 byte → bỏ qua, coi như không có thẻ
+    if (memcmp(&phanHoi[14], "\0\0\0\0", DO_DAI_UID) == 0) return 0;
+    memcpy(uid, &phanHoi[14], DO_DAI_UID);
     return doDaiUid;
 }
 

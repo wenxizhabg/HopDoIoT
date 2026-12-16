@@ -1,2 +1,2 @@
-idf_component_register(SRC_DIRS "." "pn532" "rotary_encoder" "cong_tac"
+idf_component_register(SRC_DIRS "." "pn532" "rotary_encoder" "cong_tac" "fsm"
                     INCLUDE_DIRS ".")

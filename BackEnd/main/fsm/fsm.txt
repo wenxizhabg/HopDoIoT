@@ -1,0 +1,92 @@
+FSM - MÁY TRẠNG THÁI GIAO DIỆN
+==============================
+
+Luồng màn hình: xem HopDoIoT/luong_giao_dien.txt.
+Code: fsm.c (cách B: bảng điều hướng).
+
+
+1. BẢNG ĐIỀU HƯỚNG
+------------------
+Mỗi cách chuyển màn trên luồng màn hình là một lệnh điều hướng trong bảng bangDieuHuong:
+
+  typedef struct {
+      ManHinh     manHienTai;     // màn đang đứng
+      LoaiSuKien  loaiSuKien;     // sự kiện vừa tới
+      HamDieuKien dieuKien;       // điều kiện để thực hiện điều hướng này
+      HamHanhDong hanhDong;       // việc làm trước khi đổi màn
+      ManHinh     manTiepTheo;    // màn đích
+  } DieuHuong;
+
+  HamDieuKien: bool ham(SuKien* suKien)
+  HamHanhDong: void ham(SuKien* suKien)
+
+Mọi lệnh điều hướng điền đủ 5 trường:
+  - Không cần điều kiện   -> dieuKienLuonDung
+  - Không cần hành động   -> hanhDongKhongLamGi
+
+Các lệnh điều hướng xếp theo thứ tự màn, giống luong_giao_dien.txt.
+
+Bảng hiện tại:
+
+  MÀN HIỆN TẠI  SỰ KIỆN      ĐIỀU KIỆN          HÀNH ĐỘNG                               MÀN TIẾP THEO
+  MAN_CHINH     SU_KIEN_THE  laUIDDaLienKet     chonNganDangThaoTacTheoUIDTrongSuKien   MAN_THE_DA_DK
+  MAN_CHINH     SU_KIEN_THE  conNganTrong       chonNganDangThaoTacChoUIDMoi            MAN_NGAN_MOI
+  MAN_CHINH     SU_KIEN_THE  dieuKienLuonDung   thongBaoTuDay                           MAN_THONG_BAO
+
+
+2. QUY TẮC THỰC HIỆN
+--------------------
+Mỗi sự kiện, xuLySuKien() duyệt bảng từ trên xuống:
+
+  1. Lệnh điều hướng có manHienTai == màn hiện tại, loaiSuKien == loại sự kiện,
+     và dieuKien(suKien) đúng -> lệnh khớp.
+  2. Lệnh khớp đầu tiên được thực hiện: gọi hanhDong(suKien) -> chuyenMan(manTiepTheo) -> dừng.
+     Mỗi sự kiện thực hiện tối đa một lệnh điều hướng.
+  3. Không lệnh nào khớp -> bỏ qua sự kiện, màn giữ nguyên.
+
+Hệ quả:
+  - Bảng tương đương chuỗi if / else if: thứ tự lệnh = thứ tự nhánh.
+  - Lệnh có dieuKienLuonDung là nhánh "còn lại", đặt CUỐI nhóm cùng màn + sự kiện.
+  - Hàm điều kiện có thể được gọi rồi lệnh vẫn không được thực hiện -> điều kiện chỉ đọc,
+    không sửa biến nào.
+  - Hành động chỉ chạy ở lệnh được thực hiện -> chỉ hành động được sửa dữ liệu.
+  - Hành động không tự đổi màn; đổi màn là việc của cột manTiepTheo.
+  - Không gán manHinh trực tiếp; luôn đi qua chuyenMan().
+
+
+3. DỮ LIỆU FSM GIỮ
+------------------
+  manHinh            Màn hiện tại (ManHinh: MAN_KHOI_DONG .. MAN_THE_DA_DK).
+  UIDCuaNgan[3][4]   UID chủ của từng ngăn. UID toàn 0 = ngăn trống.
+  UIDCuaNganTrong    Mảng UID toàn 0, dùng để tìm ngăn trống.
+  UIDDangThaoTac     UID của thẻ đang thao tác.
+  nganDangThaoTac    Ngăn k đang thao tác (0..2).
+  thongBao           Trường hợp của màn THÔNG BÁO
+                     (TB_TU_DAY, TB_DA_GUI, TB_MO_TAM, TB_DA_TRA, TB_HET_GIO).
+
+
+4. CÁC HÀM
+----------
+Bộ máy:
+  khoiTaoFSM(hangDoi)    Lưu hàng đợi sự kiện chung, tạo taskFSM (ưu tiên 5).
+  taskFSM()              chuyenMan(MAN_CHINH), rồi lặp: chờ sự kiện tối đa 100 ms,
+                         có sự kiện thì gọi xuLySuKien().
+  xuLySuKien(suKien)     Duyệt bảng điều hướng theo mục 2.
+  chuyenMan(manMoi)      Nơi duy nhất đổi màn: gán manHinh, in log.
+
+Tra cứu:
+  timNganLienKetVoiUID(UID)  Ngăn đang liên kết với UID; -1 nếu không có.
+  timNganTrong()             Ngăn trống đầu tiên (UID toàn 0); -1 nếu tủ đầy.
+
+Điều kiện (chỉ đọc):
+  laUIDDaLienKet       Thẻ vừa quét đã liên kết với một ngăn.
+  conNganTrong         Tủ còn ngăn trống.
+  dieuKienLuonDung     Luôn đúng (nhánh "còn lại").
+
+Hành động:
+  chonNganDangThaoTacTheoUIDTrongSuKien
+                       Thẻ đã liên kết: nhớ UID, k = ngăn thẻ đang giữ.
+  chonNganDangThaoTacChoUIDMoi
+                       Thẻ mới: nhớ UID, k = ngăn trống đầu tiên.
+  thongBaoTuDay        thongBao = TB_TU_DAY.
+  hanhDongKhongLamGi   Không làm gì.

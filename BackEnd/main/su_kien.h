@@ -8,11 +8,12 @@ typedef enum {
     SU_KIEN_NGAN = 4,
 }   LoaiSuKien;
 
+#define DO_DAI_UID 4
 typedef struct {
     LoaiSuKien loaiSuKien;
     union {
         int8_t giaTriNhan;
-        uint8_t UID [10];
+        uint8_t UID [DO_DAI_UID];
         struct {                    // SU_KIEN_NGAN
             uint8_t soNgan;         // ngăn 1..3
             bool giaTriDongMo;   // mức công tắc đọc được (0/1)
