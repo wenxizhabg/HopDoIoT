@@ -14,9 +14,11 @@
 // 1. HẰNG SỐ
 // =====================================================================
 #define SO_NGAN     3
-#define SO_MAN_HINH 7
+#define SO_MAN_HINH 11
 #define MUC_CUA_MO  0       // mức công tắc khi cửa MỞ: đóng = 1, mở = 0
 #define THOI_GIAN_CHO_NGU   30000   // ms: thời gian timeout để chuyển vào deep sleep
+#define SO_O_MA         6       // mã quản trị 6 số
+#define VI_TRI_XAC_NHAN 7       // màn NHẬP MÃ: con trỏ 0 = Quay lại, 1..6 = ô mã, 7 = Xác nhận
 
 // =====================================================================
 // 2. KIỂU DỮ LIỆU
@@ -25,6 +27,7 @@
 typedef enum {
     MAN_KHOI_DONG,          MAN_CHINH,      MAN_NGAN_MOI,   MAN_CHO_MO_CUA,
     MAN_CUA_DANG_MO,        MAN_THONG_BAO,  MAN_THE_DA_DK,
+    MAN_NHAP_MA,            MAN_QUAN_TRI,   MAN_CHON_NGAN,  MAN_QUAN_LY_NGAN,
 } ManHinh;
 
 // Trường hợp hiển thị ở màn THÔNG BÁO
@@ -34,6 +37,9 @@ typedef enum {
     TB_MO_TAM,      // mở tạm
     TB_DA_TRA,      // đã trả
     TB_HET_GIO,     // hết giờ
+    TB_SAI_MA,              // sai mã quản trị
+    TB_QUAN_TRI_DA_KHOA,    // quản trị mở ngăn xong, đã khóa lại
+    TB_DA_THU_HOI,          // quản trị thu hồi ngăn
 } ThongBao;
 
 // Lý do ngăn được mở khóa (vào màn CHỜ MỞ CỬA)
@@ -41,18 +47,22 @@ typedef enum {
     LY_DO_GUI_DO,   // Gửi đồ
     LY_DO_MO_TAM,   // Mở tạm
     LY_DO_TRA_NGAN, // Trả ngăn
+    LY_DO_QUAN_TRI, // Quản trị mở ngăn
 } LyDoMoNgan;
 
 // =====================================================================
 // 3. THUỘC TÍNH CỦA TỪNG MÀN (chỉ số = màn, màn không ghi = 0)
 // =====================================================================
 static const uint8_t soNutCuaMan [SO_MAN_HINH] = {
-    [MAN_NGAN_MOI] = 2, [MAN_CHO_MO_CUA] = 1, [MAN_THE_DA_DK] = 3,
+    [MAN_CHINH] = 1, [MAN_NGAN_MOI] = 2, [MAN_CHO_MO_CUA] = 1, [MAN_THE_DA_DK] = 3,
+    [MAN_NHAP_MA] = 8,          // [Quay lại] [ô1..ô6] [Xác nhận]
+    [MAN_QUAN_TRI] = 3, [MAN_CHON_NGAN] = 4, [MAN_QUAN_LY_NGAN] = 3,     // CHỌN NGĂN: [Quay lại] [ô ngăn 1..3]
 };
 
 static const uint16_t thoiGianChoCuaMan [SO_MAN_HINH] = {
     [MAN_NGAN_MOI] = 15000, [MAN_CHO_MO_CUA] = 10000,   [MAN_CUA_DANG_MO] = 3000,
     [MAN_THONG_BAO] = 3000, [MAN_THE_DA_DK] = 10000,
+    [MAN_NHAP_MA] = 30000,  [MAN_QUAN_TRI] = 30000,     [MAN_CHON_NGAN] = 30000,   [MAN_QUAN_LY_NGAN] = 30000,
 };
 
 // =====================================================================
@@ -80,6 +90,11 @@ static bool cuaDangMo [SO_NGAN];                   // trạng thái thực của
 // Nguồn và ngủ
 static bool coNguonAdapter;                        // true = có adapter, false = đang chạy pin
 static TickType_t thoiDiemSuKienMoiNhatXuatHien;             // lúc nhận sự kiện mới nhất từ hàng đợi
+
+// Quản trị
+static const uint8_t MA_QUAN_TRI [SO_O_MA] = {0, 0, 0, 0, 0, 0};   // mã quản trị mặc định
+static uint8_t maDangNhap [SO_O_MA];               // 6 số đang nhập ở màn NHẬP MÃ
+static bool dangSuaO;                              // màn NHẬP MÃ: true = xoay đổi số của ô đang chọn
 
 // Servo
 static bool daKhoaNgan [SO_NGAN] = {true, true, true};   // true = khóa, false = mở; khởi động thì khóa hết
@@ -149,6 +164,32 @@ static bool cuaNganDangThaoTacDangDong (SuKien* suKien) {
     return !cuaDangMo[nganDangThaoTac];
 }
 
+// ---- Quản trị ----
+// [ĐIỀU KIỆN] Màn NHẬP MÃ: con trỏ ở Xác nhận và 6 số đang nhập đúng mã quản trị.
+static bool dangChonXacNhanVaMaDung (SuKien* suKien) {
+    return nutDangChon == VI_TRI_XAC_NHAN && memcmp(maDangNhap, MA_QUAN_TRI, SO_O_MA) == 0;
+}
+
+// [ĐIỀU KIỆN] Màn NHẬP MÃ: con trỏ ở Xác nhận (đặt sau lệnh mã đúng -> nghĩa là mã sai).
+static bool dangChonXacNhan (SuKien* suKien) {
+    return nutDangChon == VI_TRI_XAC_NHAN;
+}
+
+// [ĐIỀU KIỆN] Màn NHẬP MÃ: con trỏ ở một trong 6 ô mã.
+static bool dangChonOMa (SuKien* suKien) {
+    return nutDangChon >= 1 && nutDangChon <= SO_O_MA;
+}
+
+// [ĐIỀU KIỆN] Màn CHỌN NGĂN: con trỏ ở một trong 3 ô ngăn.
+static bool dangChonONgan (SuKien* suKien) {
+    return nutDangChon >= 1 && nutDangChon <= SO_NGAN;
+}
+
+// [ĐIỀU KIỆN] Thông báo đang hiện là kết quả thao tác của quản trị (để quay về màn QUẢN TRỊ).
+static bool laThongBaoCuaQuanTri (SuKien* suKien) {
+    return thongBao == TB_QUAN_TRI_DA_KHOA || thongBao == TB_DA_THU_HOI;
+}
+
 // =====================================================================
 // 7. HÀNH ĐỘNG (xếp theo luồng: chạm thẻ -> mở khóa -> khóa / hoàn tất)
 // =====================================================================
@@ -189,6 +230,11 @@ static void moKhoaNganDeTraNgan (SuKien* suKien) {
     khoaNgan(nganDangThaoTac, false);
 }
 
+static void moKhoaNganDeQuanTri (SuKien* suKien) {
+    lyDoMoNgan = LY_DO_QUAN_TRI;
+    khoaNgan(nganDangThaoTac, false);
+}
+
 // ---- Khóa lại khi cửa chưa mở (rời màn CHỜ MỞ CỬA) ----
 // [HÀNH ĐỘNG] Quay lại ở màn CHỜ MỞ CỬA: khóa lại ngay, không đổi chủ ngăn.
 static void khoaNganDangThaoTac (SuKien* suKien) {
@@ -218,7 +264,42 @@ static void khoaNganVaHoanTatThaoTac (SuKien* suKien) {
             memset(UIDCuaNgan[nganDangThaoTac], 0, DO_DAI_UID);
             thongBao = TB_DA_TRA;
             break;
+        case LY_DO_QUAN_TRI:    // giữ nguyên chủ ngăn
+            thongBao = TB_QUAN_TRI_DA_KHOA;
+            break;
     }
+}
+
+// ---- Quản trị ----
+// [HÀNH ĐỘNG] Vào màn NHẬP MÃ: 6 ô đặt sẵn 000000, chưa sửa ô nào.
+static void batDauNhapMa (SuKien* suKien) {
+    memset(maDangNhap, 0, SO_O_MA);
+    dangSuaO = false;
+}
+
+// [HÀNH ĐỘNG] Nhấn ở một ô mã: vào / thoát chế độ sửa ô đó.
+static void batTatSuaO (SuKien* suKien) {
+    dangSuaO = !dangSuaO;
+}
+
+static void thongBaoSaiMa (SuKien* suKien) {
+    thongBao = TB_SAI_MA;
+}
+
+// [HÀNH ĐỘNG] Từ màn QUẢN TRỊ vào CHỌN NGĂN: con trỏ đặt ở ô ngăn 1.
+static void chonNganDauTien (SuKien* suKien) {
+    nganDangThaoTac = 0;
+}
+
+// [HÀNH ĐỘNG] Màn CHỌN NGĂN: ngăn đang thao tác = ô ngăn đang chọn (con trỏ 1..3 -> ngăn 0..2).
+static void chonNganTheoONganDangChon (SuKien* suKien) {
+    nganDangThaoTac = nutDangChon - 1;
+}
+
+// [HÀNH ĐỘNG] Thu hồi: xóa chủ ngăn (ghi UID toàn 0), không mở cửa.
+static void thuHoiNgan (SuKien* suKien) {
+    memset(UIDCuaNgan[nganDangThaoTac], 0, DO_DAI_UID);
+    thongBao = TB_DA_THU_HOI;
 }
 
 // =====================================================================
@@ -239,6 +320,7 @@ static const DieuHuong bangDieuHuong [] = {
     {MAN_CHINH,     SU_KIEN_THE,    laUIDDaLienKet,     chonNganDangThaoTacTheoUIDTrongSuKien,      MAN_THE_DA_DK},
     {MAN_CHINH,     SU_KIEN_THE,    conNganTrong,       chonNganDangThaoTacChoUIDMoi,               MAN_NGAN_MOI},
     {MAN_CHINH,     SU_KIEN_THE,    dieuKienLuonDung,   thongBaoTuDay,                              MAN_THONG_BAO},
+    {MAN_CHINH,     SU_KIEN_NHAN,   dieuKienLuonDung,   batDauNhapMa,                               MAN_NHAP_MA},   // nút duy nhất: Quản trị
 
 //  ---- 02 NGĂN MỚI: [Quay lại] [Nhận ngăn] ----
     {MAN_NGAN_MOI,  SU_KIEN_NHAN,   dangChonNutTrai,    hanhDongKhongLamGi,                         MAN_CHINH},
@@ -254,6 +336,7 @@ static const DieuHuong bangDieuHuong [] = {
     {MAN_CUA_DANG_MO,SU_KIEN_HET_GIO,cuaNganDangThaoTacDangDong,khoaNganVaHoanTatThaoTac,           MAN_THONG_BAO},
 
 //  ---- 05 THÔNG BÁO ----
+    {MAN_THONG_BAO,SU_KIEN_HET_GIO, laThongBaoCuaQuanTri,hanhDongKhongLamGi,                        MAN_QUAN_TRI},
     {MAN_THONG_BAO,SU_KIEN_HET_GIO, dieuKienLuonDung,    hanhDongKhongLamGi,                        MAN_CHINH},
 
 //  ---- 06 THẺ ĐÃ ĐĂNG KÝ: [Quay lại] [Mở tạm] [Trả ngăn] ----
@@ -261,6 +344,29 @@ static const DieuHuong bangDieuHuong [] = {
     {MAN_THE_DA_DK, SU_KIEN_NHAN,   dangChonNutGiua,    moKhoaNganDeMoTam,                          MAN_CHO_MO_CUA},
     {MAN_THE_DA_DK, SU_KIEN_NHAN,   dangChonNutPhai,    moKhoaNganDeTraNgan,                        MAN_CHO_MO_CUA},
     {MAN_THE_DA_DK,SU_KIEN_HET_GIO, dieuKienLuonDung,   hanhDongKhongLamGi,                         MAN_CHINH},
+
+//  ---- 07 NHẬP MÃ: [Quay lại] [ô1..ô6] [Xác nhận] ----
+    {MAN_NHAP_MA,   SU_KIEN_NHAN,   dangChonNutTrai,            hanhDongKhongLamGi,                 MAN_CHINH},
+    {MAN_NHAP_MA,   SU_KIEN_NHAN,   dangChonXacNhanVaMaDung,    hanhDongKhongLamGi,                 MAN_QUAN_TRI},
+    {MAN_NHAP_MA,   SU_KIEN_NHAN,   dangChonXacNhan,            thongBaoSaiMa,                      MAN_THONG_BAO},
+    {MAN_NHAP_MA,   SU_KIEN_NHAN,   dangChonOMa,                batTatSuaO,                         MAN_NHAP_MA},   // ở lại màn
+    {MAN_NHAP_MA,   SU_KIEN_HET_GIO,dieuKienLuonDung,           hanhDongKhongLamGi,                 MAN_CHINH},
+
+//  ---- 08 QUẢN TRỊ: [Quay lại] [Quản lý ngăn] [Cấu hình quản trị - chưa viết] ----
+    {MAN_QUAN_TRI,  SU_KIEN_NHAN,   dangChonNutTrai,    hanhDongKhongLamGi,                         MAN_CHINH},
+    {MAN_QUAN_TRI,  SU_KIEN_NHAN,   dangChonNutGiua,    chonNganDauTien,                            MAN_CHON_NGAN},
+    {MAN_QUAN_TRI,  SU_KIEN_HET_GIO,dieuKienLuonDung,   hanhDongKhongLamGi,                         MAN_CHINH},
+
+//  ---- 09 CHỌN NGĂN: [Quay lại] [ô ngăn 1] [ô ngăn 2] [ô ngăn 3] ----
+    {MAN_CHON_NGAN, SU_KIEN_NHAN,   dangChonNutTrai,    hanhDongKhongLamGi,                         MAN_QUAN_TRI},
+    {MAN_CHON_NGAN, SU_KIEN_NHAN,   dangChonONgan,      chonNganTheoONganDangChon,                  MAN_QUAN_LY_NGAN},
+    {MAN_CHON_NGAN, SU_KIEN_HET_GIO,dieuKienLuonDung,   hanhDongKhongLamGi,                         MAN_CHINH},
+
+//  ---- 10 QUẢN LÝ NGĂN: [Quay lại] [Mở ngăn] [Thu hồi] ----
+    {MAN_QUAN_LY_NGAN,SU_KIEN_NHAN, dangChonNutTrai,    hanhDongKhongLamGi,                         MAN_CHON_NGAN},
+    {MAN_QUAN_LY_NGAN,SU_KIEN_NHAN, dangChonNutGiua,    moKhoaNganDeQuanTri,                        MAN_CHO_MO_CUA},
+    {MAN_QUAN_LY_NGAN,SU_KIEN_NHAN, dangChonNutPhai,    thuHoiNgan,                                 MAN_THONG_BAO},
+    {MAN_QUAN_LY_NGAN,SU_KIEN_HET_GIO,dieuKienLuonDung, hanhDongKhongLamGi,                         MAN_CHINH},
 };
 #define SO_LENH_DIEU_HUONG (sizeof(bangDieuHuong)/sizeof(bangDieuHuong[0]))
 
@@ -268,17 +374,26 @@ static const DieuHuong bangDieuHuong [] = {
 // 9. BỘ MÁY
 // =====================================================================
 // Nơi DUY NHẤT đổi màn: gán màn mới và in log.
+// Chuyển sang CHÍNH màn đang đứng = ở lại màn đó, giữ nguyên con trỏ.
 static void chuyenMan (ManHinh manMoi) {
     thoiDiemVaoMan = xTaskGetTickCount();
+    if (manMoi != manHinh) {
+        // vào CHỌN NGĂN: con trỏ ở ô của ngăn đang thao tác; các màn khác: con trỏ về 0
+        nutDangChon = (manMoi == MAN_CHON_NGAN) ? nganDangThaoTac + 1 : 0;
+    }
     manHinh = manMoi;
-    nutDangChon = 0;
     printf("Chuyen sang man %02d (ngan %d, ly do %d, thong bao %d)\n", manMoi, nganDangThaoTac + 1, lyDoMoNgan, thongBao);
 }
 
 static void xuLySuKien (SuKien* suKien) {
     if (suKien->loaiSuKien == SU_KIEN_XOAY) {
         const uint8_t soNutCuaManHinh = soNutCuaMan[manHinh];
-        if (soNutCuaManHinh > 0) {
+        if (manHinh == MAN_NHAP_MA && dangSuaO) {                   // đang sửa ô: xoay đổi số 0..9
+            uint8_t* oDangSua = &maDangNhap[nutDangChon - 1];
+            *oDangSua = (*oDangSua + suKien->giaTriXoay + 10) % 10;
+            printf("Ma dang nhap: %d%d%d%d%d%d\n", maDangNhap[0], maDangNhap[1], maDangNhap[2],
+                   maDangNhap[3], maDangNhap[4], maDangNhap[5]);
+        } else if (soNutCuaManHinh > 0) {
             nutDangChon = (nutDangChon + suKien->giaTriXoay + soNutCuaManHinh) % soNutCuaManHinh;
             printf("Con tro %d\n", nutDangChon);
         }

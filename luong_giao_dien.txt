@@ -40,9 +40,13 @@ Hàng nút (dưới cùng): tối đa 3 nút biểu tượng ở vị trí trái
 QUY ƯỚC CHUNG
 -------------
   - k: ngăn đang thao tác.  N: số giây đếm ngược còn lại.
-  - Quay lại: luôn về 01. MÀN CHÍNH.
-  - Ngăn k vào 03. CHỜ MỞ CỬA vì một trong 3 lý do: gửi đồ / mở tạm / trả ngăn.
+  - Quay lại: về 01. MÀN CHÍNH; riêng 09. CHỌN NGĂN về 08. QUẢN TRỊ,
+    10. QUẢN LÝ NGĂN về 09. CHỌN NGĂN.
+  - Ngăn k vào 03. CHỜ MỞ CỬA vì một trong 4 lý do: gửi đồ / mở tạm / trả ngăn / quản trị.
     FSM nhớ lý do này để chọn nội dung ở 05. THÔNG BÁO khi cửa đóng.
+  - Vào màn mới thì con trỏ về vị trí đầu tiên (nút trái); riêng 09. CHỌN NGĂN thì
+    con trỏ nằm sẵn ở ô của ngăn k (vào từ 08: ô ngăn 1).
+  - Nhánh quản trị: 07 -> 08 -> 09 -> 10. Mở ngăn / thu hồi xong thì về 08. QUẢN TRỊ.
   - Thời gian chờ của màn đếm từ lúc vào màn, và đếm lại mỗi khi xoay encoder
     hoặc có cửa (bất kỳ ngăn nào) đóng / mở.
 
@@ -60,9 +64,9 @@ Chuyển màn:
 -------------
 Tiêu đề: "Tủ gửi đồ"
 Mô tả:   "Vui lòng chạm thẻ để bắt đầu"
-Nút:     phải = Quản trị (biểu tượng khiên) - chưa viết, hiện màn này chưa có nút.
+Nút:     phải = Quản trị (biểu tượng khiên) - nút duy nhất của màn.
 Chuyển màn:
-  - Quản trị                       -> nhánh quản trị (chưa viết)
+  - Quản trị                       -> 07. NHẬP MÃ (6 ô đặt sẵn 000000)
   - Chạm thẻ mới, tủ đã đầy        -> 05. THÔNG BÁO (tủ đầy)
   - Chạm thẻ mới, còn ngăn trống   -> 02. NGĂN MỚI
   - Chạm thẻ đang giữ ngăn         -> 06. THẺ ĐÃ ĐĂNG KÝ
@@ -108,9 +112,13 @@ Nội dung theo trường hợp:
   mở tạm        "Đã khóa ngăn k"        "Ngăn vẫn được giữ cho thẻ này"
   trả ngăn       "Đã trả ngăn k"         "Cảm ơn quý khách"
   hết giờ        "Đã khóa lại ngăn k"    "Cửa không được mở trong thời gian chờ"
+  sai mã         "Sai mã quản trị"       "Vui lòng thử lại"
+  quản trị mở    "Đã khóa ngăn k"        "Chủ ngăn giữ nguyên"
+  thu hồi        "Đã thu hồi ngăn k"     "Ngăn k đã trống"
 Nút:     không có.
 Chuyển màn:
-  - Sau 3 s                        -> 01. MÀN CHÍNH
+  - Sau 3 s, trường hợp quản trị mở / thu hồi  -> 08. QUẢN TRỊ
+  - Sau 3 s, các trường hợp còn lại            -> 01. MÀN CHÍNH
 
 
 06. THẺ ĐÃ ĐĂNG KÝ
@@ -124,3 +132,64 @@ Chuyển màn:
   - mở tạm                        -> 03. CHỜ MỞ CỬA (mở tạm)
   - Trả ngăn                       -> 03. CHỜ MỞ CỬA (trả ngăn)
   - 10 s không thao tác            -> 01. MÀN CHÍNH
+
+
+07. NHẬP MÃ
+-----------
+Tiêu đề: "Nhập mã quản trị"
+Mô tả:   6 ô số (đặt sẵn 000000). Mã quản trị mặc định: 000000.
+Con trỏ (xoay để di chuyển, 8 vị trí):
+         [Quay lại] [ô1] [ô2] [ô3] [ô4] [ô5] [ô6] [Xác nhận]
+Thao tác:
+  - Xoay                           -> dời con trỏ qua 8 vị trí trên.
+  - Nhấn khi con trỏ ở một ô       -> vào chế độ SỬA ô đó (ô đổi kiểu hiển thị).
+      + Đang sửa, xoay             -> đổi số của ô (0..9, xoay vòng).
+      + Đang sửa, nhấn             -> thoát chế độ sửa, con trỏ vẫn ở ô đó.
+Chuyển màn:
+  - Quay lại                       -> 01. MÀN CHÍNH
+  - Xác nhận, mã đúng              -> 08. QUẢN TRỊ
+  - Xác nhận, mã sai               -> 05. THÔNG BÁO (sai mã)
+  - 30 s không thao tác            -> 01. MÀN CHÍNH
+
+
+08. QUẢN TRỊ
+------------
+Tiêu đề: "Quản trị"
+Mô tả:   "Quản lý ngăn · Cấu hình quản trị"
+Nút:     trái = Quay lại (←)
+         giữa = Quản lý ngăn (biểu tượng tủ).
+         phải = Cấu hình quản trị (biểu tượng bánh răng).
+Chuyển màn:
+  - Quay lại                       -> 01. MÀN CHÍNH
+  - Quản lý ngăn                   -> 09. CHỌN NGĂN (con trỏ ở ô ngăn 1)
+  - Cấu hình quản trị              -> (chưa viết)
+  - 30 s không thao tác            -> 01. MÀN CHÍNH
+
+
+09. CHỌN NGĂN
+-------------
+Tiêu đề: "Chọn ngăn"
+Mô tả:   "Xoay để chọn ngăn cần quản lý"
+Con trỏ (4 vị trí): [Quay lại] ở hàng nút, rồi [ô ngăn 1] [ô ngăn 2] [ô ngăn 3]
+         ở cột ô ngăn bên phải (ô đang chọn tô xanh).
+Chuyển màn:
+  - Quay lại                       -> 08. QUẢN TRỊ
+  - Chọn ô ngăn k                  -> 10. QUẢN LÝ NGĂN k
+  - 30 s không thao tác            -> 01. MÀN CHÍNH
+
+
+10. QUẢN LÝ NGĂN
+----------------
+Tiêu đề: "Ngăn k"
+Mô tả:   "Có chủ" / "Đang trống"
+Nút:     trái = Quay lại (←)
+         giữa = Mở ngăn (biểu tượng cửa).
+         phải = Thu hồi (biểu tượng thùng rác).
+Chuyển màn:
+  - Quay lại                       -> 09. CHỌN NGĂN (con trỏ ở ô ngăn k)
+  - Mở ngăn                        -> 03. CHỜ MỞ CỬA (quản trị)
+                                      cửa mở -> 04 -> đóng đủ 3 s -> 05 (quản trị mở) -> 08
+                                      Quay lại / hết giờ ở 03 -> như luồng thường (về 01)
+  - Thu hồi                        -> xóa chủ ngăn k (không mở cửa)
+                                      -> 05. THÔNG BÁO (thu hồi) -> 08
+  - 30 s không thao tác            -> 01. MÀN CHÍNH
