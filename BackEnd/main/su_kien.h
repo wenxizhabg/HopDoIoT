@@ -15,7 +15,7 @@ typedef struct {
         uint8_t UID [10];
         struct {                    // SU_KIEN_NGAN
             uint8_t soNgan;         // ngăn 1..3
-            uint8_t giaTriDongMo;   // mức công tắc đọc được (0/1)
+            bool giaTriDongMo;   // mức công tắc đọc được (0/1)
         };
     };
     

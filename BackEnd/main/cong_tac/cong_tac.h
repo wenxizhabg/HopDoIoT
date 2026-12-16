@@ -1,5 +1,4 @@
 #pragma once
-#include "freertos/FreeRTOS.h"
-#include "freertos/queue.h"
+#include "freertos/idf_additions.h"
 
 void khoiTaoCongTac (QueueHandle_t hangDoi);

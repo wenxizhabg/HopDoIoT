@@ -3,7 +3,6 @@
 #include "hal/gpio_types.h"
 #include "soc/gpio_num.h"
 #include <stdint.h>
-#include <stdio.h>
 #include "su_kien.h"
 #include "cong_tac.h"
 
