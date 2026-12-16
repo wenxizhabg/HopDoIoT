@@ -3,6 +3,9 @@
 #include "freertos/projdefs.h"
 #include "portmacro.h"
 #include "su_kien.h"
+#include "pn532/pn532.h"
+#include "esp_attr.h"
+#include "esp_sleep.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -13,6 +16,7 @@
 #define SO_NGAN     3
 #define SO_MAN_HINH 7
 #define MUC_CUA_MO  0       // mức công tắc khi cửa MỞ: đóng = 1, mở = 0
+#define THOI_GIAN_CHO_NGU   30000   // ms: thời gian timeout để chuyển vào deep sleep
 
 // =====================================================================
 // 2. KIỂU DỮ LIỆU
@@ -62,7 +66,8 @@ static int8_t nutDangChon = 0;                     // Nút đang chọn trên m�
 static TickType_t thoiDiemVaoMan;                  // mốc lúc vào màn / thao tác cuối
 
 // Ngăn và thẻ
-static uint8_t UIDCuaNgan [SO_NGAN] [DO_DAI_UID] = {};     // UID chủ của từng ngăn; toàn 0 = ngăn trống
+// RTC_DATA_ATTR: giữ qua deep sleep; cấp điện lại thì về toàn 0 = mọi ngăn trống
+static RTC_DATA_ATTR uint8_t UIDCuaNgan [SO_NGAN] [DO_DAI_UID] = {};     // UID chủ của từng ngăn; toàn 0 = ngăn trống
 static const uint8_t UIDCuaNganTrong [DO_DAI_UID] = {};    // UID toàn 0: dấu hiệu ngăn trống
 static uint8_t UIDDangThaoTac [DO_DAI_UID] = {};            // UID của thẻ đang thao tác (4 byte)
 static int8_t nganDangThaoTac;                     // Biến lưu trạng thái đang thao tác với ngăn nào
@@ -71,6 +76,10 @@ static ThongBao thongBao;
 
 // Cửa
 static bool cuaDangMo [SO_NGAN];                   // trạng thái thực của cửa, cập nhật từ mọi sự kiện NGAN
+
+// Nguồn và ngủ
+static bool coNguonAdapter;                        // true = có adapter, false = đang chạy pin
+static TickType_t thoiDiemSuKienMoiNhatXuatHien;             // lúc nhận sự kiện mới nhất từ hàng đợi
 
 // Servo
 static bool daKhoaNgan [SO_NGAN] = {true, true, true};   // true = khóa, false = mở; khởi động thì khóa hết
@@ -281,6 +290,11 @@ static void xuLySuKien (SuKien* suKien) {
         cuaDangMo[suKien->soNgan - 1] = (suKien->giaTriDongMo == MUC_CUA_MO);
         thoiDiemVaoMan = xTaskGetTickCount();                       // có thao tác cửa: đếm lại
     }
+    if (suKien->loaiSuKien == SU_KIEN_NGUON_ADAPTER) {              // bảng không có lệnh cho sự kiện này
+        coNguonAdapter = suKien->coNguonAdapter;
+        printf("Nguon adapter: %s\n", coNguonAdapter ? "CO" : "MAT (chay pin)");
+        return;
+    }
 
     // Mọi sự kiện còn lại (THẺ, NHAN xuống, HẾT GIỜ, NGĂN) đều tra bảng
     for (int i = 0; i < SO_LENH_DIEU_HUONG; i++) {
@@ -304,23 +318,56 @@ static void kiemTraThoiGian () {
 }
 
 // =====================================================================
-// 10. TASK VÀ KHỞI TẠO
+// 10. NGỦ
+// =====================================================================
+// Đưa PN532 vào PowerDown, đặt nguồn đánh thức rồi deep sleep. Không trả về:
+// thức dậy là chạy lại app_main từ đầu (UIDCuaNgan còn nguyên nhờ RTC_DATA_ATTR).
+static void diNgu () {
+    printf("Di ngu: chay pin va %d s khong co tac dong\n", THOI_GIAN_CHO_NGU / 1000);
+    nguPN532();
+    // IO0 = SW encoder (nhấn: mức thấp), IO1 = DT encoder (xoay: xuống thấp), IO4 = có adapter lại (mức cao)
+    esp_sleep_enable_gpio_wakeup_on_hp_periph_powerdown((1ULL << GPIO_NUM_0) | (1ULL << GPIO_NUM_1), ESP_GPIO_WAKEUP_GPIO_LOW);
+    esp_sleep_enable_gpio_wakeup_on_hp_periph_powerdown(1ULL << GPIO_NUM_4, ESP_GPIO_WAKEUP_GPIO_HIGH);
+    esp_deep_sleep_start();
+}
+
+// Chạy pin và đã đủ THOI_GIAN_CHO_NGU không có tác động -> ngủ
+static void kiemTraDiNgu () {
+    if (!coNguonAdapter && xTaskGetTickCount() - thoiDiemSuKienMoiNhatXuatHien >= pdMS_TO_TICKS(THOI_GIAN_CHO_NGU)) {
+        diNgu();
+    }
+}
+
+// =====================================================================
+// 11. TASK VÀ KHỞI TẠO
 // =====================================================================
 // Task FSM: vào màn chính, rồi lặp lại việc chờ sự kiện từ hàng đợi (tối đa 100 ms) và xử lý.
 static void taskFSM (void*) {
     SuKien suKien;
+    thoiDiemSuKienMoiNhatXuatHien = xTaskGetTickCount();
     chuyenMan(MAN_CHINH);
     while (1) {
         if (xQueueReceive(hangDoiSuKien, &suKien, pdMS_TO_TICKS(100)) == pdTRUE) {
             printf("Da co su kien \n");
+            thoiDiemSuKienMoiNhatXuatHien = xTaskGetTickCount();              // mọi sự kiện đều tính là tác động
             xuLySuKien(&suKien);
         }
         kiemTraThoiGian();
+        kiemTraDiNgu();
     }
 }
 
-// Lưu hàng đợi sự kiện chung và tạo task FSM (ưu tiên 5, cao hơn các task đầu vào).
-void khoiTaoFSM(QueueHandle_t hangDoi) {
+// Nhận trạng thái đầu vào đọc NGAY lúc khởi động / thức dậy, rồi tạo task FSM (ưu tiên 5).
+// mucCongTacBanDau: mức thô của 3 công tắc; coNguonAdapterBanDau: có adapter hay không.
+void khoiTaoFSM (QueueHandle_t hangDoi, const bool mucCongTacBanDau[SO_NGAN], bool coNguonAdapterBanDau) {
     hangDoiSuKien = hangDoi;
+    coNguonAdapter = coNguonAdapterBanDau;
+    printf("Khoi dong: nguon adapter %s\n", coNguonAdapter ? "CO" : "MAT (chay pin)");
+    for (uint8_t i = 0; i < SO_NGAN; i++) {
+        cuaDangMo[i] = (mucCongTacBanDau[i] == MUC_CUA_MO);
+        // servo thật = daKhoaNgan && !cuaDangMo: cửa đang mở thì để mở khóa, đóng lại thì khóa
+        printf("Khoi dong: cua ngan %d %s -> servo %s\n", i + 1, cuaDangMo[i] ? "MO" : "DONG",
+               (daKhoaNgan[i] && !cuaDangMo[i]) ? "KHOA" : "MO KHOA");
+    }
     xTaskCreate(taskFSM, "taskFSM", 4096, NULL, 5, NULL);
 }

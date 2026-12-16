@@ -50,6 +50,8 @@ static const uint8_t SAM_CONFIG [] = { 0x00, 0x00, 0xFF, 0x03, 0xFD, 0xD4, 0x14,
 static const uint8_t RF_CONFIG [] = { 0x00, 0x00, 0xFF, 0x06, 0xFA, 0xD4, 0x32, 0x05, 0xFF, 0x01, 0x00, 0xF5, 0x00 };
 // InListPassiveTarget: dò 1 thẻ type A (106 kbps)
 static const uint8_t DO_THE [] = { 0x00, 0x00, 0xFF, 0x04, 0xFC, 0xD4, 0x4A, 0x01, 0x00, 0xE1, 0x00 };
+// PowerDown: WakeUpEnable = 0x80 -> cho phép đánh thức bằng I2C (gói I2C đầu tiên tới địa chỉ PN532)
+static const uint8_t POWER_DOWN [] = { 0x00, 0x00, 0xFF, 0x03, 0xFD, 0xD4, 0x16, 0x80, 0x96, 0x00 };
 
 // Dò thẻ 1 lần. Có thẻ: chép UID vào uid, trả về độ dài UID. Không có thẻ: trả về 0.
 static uint8_t docUid (uint8_t uid[DO_DAI_UID]) {
@@ -66,17 +68,31 @@ static uint8_t docUid (uint8_t uid[DO_DAI_UID]) {
 }
 
 static QueueHandle_t hangDoiSuKien;
+static volatile bool yeuCauDungQuetThe = false;     // nguPN532 bật lên để xin dừng task quét
+static volatile bool daDungQuetThe = false;         // task quét bật lên khi đã dừng hẳn
 
 static void taskQuetThe (void*) {
-    while (1) {
+    while (!yeuCauDungQuetThe) {
         SuKien suKien;
         suKien.loaiSuKien = SU_KIEN_THE;
         uint8_t doDaiThe = docUid(suKien.giaTriTheUID);
         if (doDaiThe > 0) xQueueSend(hangDoiSuKien, &suKien, 0);
         vTaskDelay(pdMS_TO_TICKS(500));
     }
-    
+    daDungQuetThe = true;
+    vTaskDelete(NULL);
 };
+
+// Chuẩn bị ngủ: dừng task quét thẻ, rồi đưa PN532 vào PowerDown (tắt RF, tiết kiệm pin).
+// Lần khởi động sau, i2c_master_probe trong khoiTaoPN532 sẽ đánh thức PN532.
+void nguPN532 () {
+    yeuCauDungQuetThe = true;
+    while (!daDungQuetThe) vTaskDelay(pdMS_TO_TICKS(10));      // chờ task quét xong vòng hiện tại
+
+    uint8_t phanHoi[10];        // byte trạng thái + frame phản hồi D5 17 Status
+    guiLenh(POWER_DOWN, sizeof(POWER_DOWN), phanHoi, sizeof(phanHoi));
+    printf("PN532 da ngu\n");
+}
 
 void khoiTaoPN532 (QueueHandle_t handDoi) {
     i2c_master_bus_config_t cauHinhBusI2c = {  

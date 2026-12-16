@@ -12,6 +12,10 @@ static const gpio_num_t chanNutNhan [] = {GPIO_NUM_7, GPIO_NUM_6, GPIO_NUM_5};
 static bool trangThaiDongMo [SO_NGAN] = {};
 static QueueHandle_t hangDoiSuKien;
 
+bool docMucCongTac (uint8_t chiSoNgan) {
+    return gpio_get_level(chanNutNhan[chiSoNgan]);
+}
+
 // Mỗi 20 ms đọc 3 công tắc, ngăn nào đổi mức thì gửi sự kiện vào hàng đợi
 static void taskDocCongTac (void*) {
     while (1) {
