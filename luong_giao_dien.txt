@@ -43,6 +43,8 @@ QUY ƯỚC CHUNG
   - Quay lại: luôn về 01. MÀN CHÍNH.
   - Ngăn k vào 03. CHỜ MỞ CỬA vì một trong 3 lý do: gửi đồ / mở tạm / trả ngăn.
     FSM nhớ lý do này để chọn nội dung ở 05. THÔNG BÁO khi cửa đóng.
+  - Thời gian chờ của màn đếm từ lúc vào màn, và đếm lại mỗi khi xoay encoder
+    hoặc có cửa (bất kỳ ngăn nào) đóng / mở.
 
 
 00. KHỞI ĐỘNG
@@ -58,7 +60,7 @@ Chuyển màn:
 -------------
 Tiêu đề: "Tủ gửi đồ"
 Mô tả:   "Vui lòng chạm thẻ để bắt đầu"
-Nút:     phải = Quản trị (biểu tượng khiên).
+Nút:     phải = Quản trị (biểu tượng khiên) - chưa viết, hiện màn này chưa có nút.
 Chuyển màn:
   - Quản trị                       -> nhánh quản trị (chưa viết)
   - Chạm thẻ mới, tủ đã đầy        -> 05. THÔNG BÁO (tủ đầy)
@@ -93,7 +95,8 @@ Tiêu đề: "Cửa ngăn k đang mở"
 Mô tả:   "Vui lòng đóng cửa sau khi xong"
 Nút:     không có (cửa đang mở thì không thoát được).
 Chuyển màn:
-  - Cửa ngăn k đóng                -> 05. THÔNG BÁO (theo lý do mở)
+  - Cửa ngăn k đóng liên tục đủ 3 s -> 05. THÔNG BÁO (theo lý do mở)
+    (cửa mở lại trong 3 s thì đếm lại từ lần đóng sau)
 
 
 05. THÔNG BÁO

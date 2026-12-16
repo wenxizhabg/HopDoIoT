@@ -1,21 +1,29 @@
 #include "fsm/fsm.h"
 #include "freertos/idf_additions.h"
 #include "freertos/projdefs.h"
+#include "portmacro.h"
 #include "su_kien.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
+// =====================================================================
+// 1. HẰNG SỐ
+// =====================================================================
 #define SO_NGAN     3
+#define SO_MAN_HINH 7
+#define MUC_CUA_MO  0       // mức công tắc khi cửa MỞ: đóng = 1, mở = 0
 
+// =====================================================================
+// 2. KIỂU DỮ LIỆU
+// =====================================================================
+// Các màn hình, đánh số theo luong_giao_dien.txt
 typedef enum {
-    MAN_KHOI_DONG,      MAN_CHINH,      MAN_NGAN_MOI,   MAN_CHO_MO_CUA,
-    MAN_CUA_DANG_MO,    MAN_THONG_BAO,  MAN_THE_DA_DK,
+    MAN_KHOI_DONG,          MAN_CHINH,      MAN_NGAN_MOI,   MAN_CHO_MO_CUA,
+    MAN_CUA_DANG_MO,        MAN_THONG_BAO,  MAN_THE_DA_DK,
 } ManHinh;
 
-static QueueHandle_t hangDoiSuKien;
-static ManHinh manHinh = MAN_KHOI_DONG;
-
+// Trường hợp hiển thị ở màn THÔNG BÁO
 typedef enum {
     TB_TU_DAY,      // tủ đầy
     TB_DA_GUI,      // đã gửi
@@ -24,18 +32,56 @@ typedef enum {
     TB_HET_GIO,     // hết giờ
 } ThongBao;
 
+// Lý do ngăn được mở khóa (vào màn CHỜ MỞ CỬA)
+typedef enum {
+    LY_DO_GUI_DO,   // Gửi đồ
+    LY_DO_MO_TAM,   // Mở tạm
+    LY_DO_TRA_NGAN, // Trả ngăn
+} LyDoMoNgan;
+
+// =====================================================================
+// 3. THUỘC TÍNH CỦA TỪNG MÀN (chỉ số = màn, màn không ghi = 0)
+// =====================================================================
+static const uint8_t soNutCuaMan [SO_MAN_HINH] = {
+    [MAN_NGAN_MOI] = 2, [MAN_CHO_MO_CUA] = 1, [MAN_THE_DA_DK] = 3,
+};
+
+static const uint16_t thoiGianChoCuaMan [SO_MAN_HINH] = {
+    [MAN_NGAN_MOI] = 15000, [MAN_CHO_MO_CUA] = 10000,   [MAN_CUA_DANG_MO] = 3000,
+    [MAN_THONG_BAO] = 3000, [MAN_THE_DA_DK] = 10000,
+};
+
+// =====================================================================
+// 4. DỮ LIỆU FSM GIỮ
+// =====================================================================
+static QueueHandle_t hangDoiSuKien;
+
+// Màn hình
+static ManHinh manHinh = MAN_KHOI_DONG;
+static int8_t nutDangChon = 0;                     // Nút đang chọn trên màn hình
+static TickType_t thoiDiemVaoMan;                  // mốc lúc vào màn / thao tác cuối
+
+// Ngăn và thẻ
 static uint8_t UIDCuaNgan [SO_NGAN] [DO_DAI_UID] = {};     // UID chủ của từng ngăn; toàn 0 = ngăn trống
-static uint8_t UIDDangThaoTac [DO_DAI_UID] = {};            // UID của thẻ đang thao tác (4 byte)
 static const uint8_t UIDCuaNganTrong [DO_DAI_UID] = {};    // UID toàn 0: dấu hiệu ngăn trống
+static uint8_t UIDDangThaoTac [DO_DAI_UID] = {};            // UID của thẻ đang thao tác (4 byte)
 static int8_t nganDangThaoTac;                     // Biến lưu trạng thái đang thao tác với ngăn nào
+static LyDoMoNgan lyDoMoNgan;
 static ThongBao thongBao;
 
+// Cửa
+static bool cuaDangMo [SO_NGAN];                   // trạng thái thực của cửa, cập nhật từ mọi sự kiện NGAN
 
-// Tra cứu: tìm ngăn đang liên kết với UID cho trước.
+// Servo
+static bool daKhoaNgan [SO_NGAN] = {true, true, true};   // true = khóa, false = mở; khởi động thì khóa hết
+
+// =====================================================================
+// 5. HÀM BỔ TRỢ
+// =====================================================================
 // Trả về chỉ số ngăn 0..2, hoặc -1 nếu UID chưa liên kết ngăn nào.
 static int8_t timNganLienKetVoiUID (const uint8_t UID[]) {
     for (uint8_t i = 0; i < SO_NGAN; i++) {
-        if (memcmp(UIDCuaNgan[i], UID, DO_DAI_UID) == 0) return i;  
+        if (memcmp(UIDCuaNgan[i], UID, DO_DAI_UID) == 0) return i;
     }
     return -1;
 }
@@ -46,28 +92,70 @@ static int8_t timNganTrong () {
     return timNganLienKetVoiUID(UIDCuaNganTrong);
 }
 
+// Khóa / mở khóa servo của một ngăn: khoa = true là khóa, false là mở khóa.
+// Tạm thời chỉ in log; sau này đưa vào trạng thái gửi sang ESP phụ.
+static void khoaNgan (int8_t ngan, bool khoa) {
+    daKhoaNgan[ngan] = khoa;
+    printf("Servo ngan %d: %s\n", ngan + 1, khoa ? "KHOA" : "MO KHOA");
+}
+
+// =====================================================================
+// 6. ĐIỀU KIỆN (chỉ đọc, không sửa biến nào)
+// =====================================================================
+static bool dieuKienLuonDung (SuKien* suKien) {
+    return true;
+}
+
+// ---- Nút đang chọn ----
+static bool dangChonNutTrai (SuKien* suKien) {
+    return nutDangChon == 0;
+}
+
+static bool dangChonNutGiua (SuKien* suKien) {
+    return nutDangChon == 1;
+}
+
+static bool dangChonNutPhai (SuKien* suKien) {
+    return nutDangChon == 2;
+}
+
+// ---- Thẻ ----
 // [ĐIỀU KIỆN] Thẻ vừa quét đã liên kết với một ngăn chưa. Chỉ đọc, không sửa biến nào.
 static bool laUIDDaLienKet (SuKien* suKien) {
-    return timNganLienKetVoiUID(suKien->UID) >= 0;
+    return timNganLienKetVoiUID(suKien->giaTriTheUID) >= 0;
 }
 // [ĐIỀU KIỆN] Tủ còn ngăn trống không. Chỉ đọc, không sửa biến nào.
 static bool conNganTrong (SuKien* suKien) {
     return timNganTrong() >=0;
 }
 
-static bool dieuKienLuonDung (SuKien* suKien) {
-    return true;
+// ---- Cửa ----
+// [ĐIỀU KIỆN] Cửa của ngăn đang thao tác vừa mở. (soNgan trong sự kiện là 1..3)
+static bool laCuaNganDangThaoTacMo (SuKien* suKien) {
+    return suKien->soNgan == nganDangThaoTac + 1 && suKien->giaTriDongMo == MUC_CUA_MO;
 }
 
+// [ĐIỀU KIỆN] Cửa của ngăn đang thao tác đang đóng (đọc trạng thái cửa, không đọc sự kiện).
+static bool cuaNganDangThaoTacDangDong (SuKien* suKien) {
+    return !cuaDangMo[nganDangThaoTac];
+}
 
+// =====================================================================
+// 7. HÀNH ĐỘNG (xếp theo luồng: chạm thẻ -> mở khóa -> khóa / hoàn tất)
+// =====================================================================
+static void hanhDongKhongLamGi (SuKien* suKien) {
+    return;
+}
+
+// ---- Chạm thẻ ở màn chính ----
 // [HÀNH ĐỘNG]
 static void chonNganDangThaoTacTheoUIDTrongSuKien (SuKien* suKien) {
-    memcpy(UIDDangThaoTac, suKien->UID, DO_DAI_UID);
-    nganDangThaoTac = timNganLienKetVoiUID(suKien->UID);
+    memcpy(UIDDangThaoTac, suKien->giaTriTheUID, DO_DAI_UID);
+    nganDangThaoTac = timNganLienKetVoiUID(suKien->giaTriTheUID);
 }
 
 static void chonNganDangThaoTacChoUIDMoi (SuKien* suKien) {
-    memcpy(UIDDangThaoTac, suKien->UID, DO_DAI_UID);
+    memcpy(UIDDangThaoTac, suKien->giaTriTheUID, DO_DAI_UID);
     nganDangThaoTac = timNganTrong();
 }
 
@@ -75,10 +163,58 @@ static void thongBaoTuDay (SuKien* suKien) {
     thongBao = TB_TU_DAY;
 }
 
-static void hanhDongKhongLamGi (SuKien* suKien) {
-    return;
+// ---- Mở khóa (vào màn CHỜ MỞ CỬA) ----
+// [HÀNH ĐỘNG] Ghi nhớ lý do mở và mở khóa ngăn đang thao tác (đi vào màn CHỜ MỞ CỬA).
+static void moKhoaNganDeGuiDo (SuKien* suKien) {
+    lyDoMoNgan = LY_DO_GUI_DO;
+    khoaNgan(nganDangThaoTac, false);
 }
 
+static void moKhoaNganDeMoTam (SuKien* suKien) {
+    lyDoMoNgan = LY_DO_MO_TAM;
+    khoaNgan(nganDangThaoTac, false);
+}
+
+static void moKhoaNganDeTraNgan (SuKien* suKien) {
+    lyDoMoNgan = LY_DO_TRA_NGAN;
+    khoaNgan(nganDangThaoTac, false);
+}
+
+// ---- Khóa lại khi cửa chưa mở (rời màn CHỜ MỞ CỬA) ----
+// [HÀNH ĐỘNG] Quay lại ở màn CHỜ MỞ CỬA: khóa lại ngay, không đổi chủ ngăn.
+static void khoaNganDangThaoTac (SuKien* suKien) {
+    khoaNgan(nganDangThaoTac, true);
+}
+
+// [HÀNH ĐỘNG] Hết giờ mà cửa chưa mở: khóa lại, báo hết giờ.
+static void khoaNganVaThongBaoHetGio (SuKien* suKien) {
+    khoaNgan(nganDangThaoTac, true);
+    thongBao = TB_HET_GIO;
+}
+
+// ---- Hoàn tất khi cửa đóng (rời màn CỬA ĐANG MỞ) ----
+// [HÀNH ĐỘNG] Cửa đã mở rồi đóng: khóa lại, cập nhật chủ ngăn theo lý do mở, chọn thông báo.
+// Đây là nơi DUY NHẤT đổi chủ ngăn theo thao tác của người dùng.
+static void khoaNganVaHoanTatThaoTac (SuKien* suKien) {
+    khoaNgan(nganDangThaoTac, true);
+    switch (lyDoMoNgan) {
+        case LY_DO_GUI_DO:      // gán thẻ đang thao tác làm chủ ngăn
+            memcpy(UIDCuaNgan[nganDangThaoTac], UIDDangThaoTac, DO_DAI_UID);
+            thongBao = TB_DA_GUI;
+            break;
+        case LY_DO_MO_TAM:      // giữ nguyên chủ ngăn
+            thongBao = TB_MO_TAM;
+            break;
+        case LY_DO_TRA_NGAN:    // xóa chủ ngăn = ghi UID toàn 0
+            memset(UIDCuaNgan[nganDangThaoTac], 0, DO_DAI_UID);
+            thongBao = TB_DA_TRA;
+            break;
+    }
+}
+
+// =====================================================================
+// 8. BẢNG ĐIỀU HƯỚNG (xếp theo thứ tự màn, giống luong_giao_dien.txt)
+// =====================================================================
 typedef bool(* HamDieuKien) (SuKien* suKien);
 typedef void(* HamHanhDong) (SuKien* suKien);
 typedef struct {
@@ -89,24 +225,67 @@ typedef struct {
     ManHinh     manTiepTheo;
 } DieuHuong;
 
-
 static const DieuHuong bangDieuHuong [] = {
-    {MAN_CHINH,     SU_KIEN_THE,    laUIDDaLienKet, chonNganDangThaoTacTheoUIDTrongSuKien,      MAN_THE_DA_DK},
-    {MAN_CHINH,     SU_KIEN_THE,    conNganTrong,   chonNganDangThaoTacChoUIDMoi,               MAN_NGAN_MOI},
-    {MAN_CHINH,     SU_KIEN_THE,    dieuKienLuonDung,       thongBaoTuDay,                              MAN_THONG_BAO},
+//  ---- 01 MÀN CHÍNH ----
+    {MAN_CHINH,     SU_KIEN_THE,    laUIDDaLienKet,     chonNganDangThaoTacTheoUIDTrongSuKien,      MAN_THE_DA_DK},
+    {MAN_CHINH,     SU_KIEN_THE,    conNganTrong,       chonNganDangThaoTacChoUIDMoi,               MAN_NGAN_MOI},
+    {MAN_CHINH,     SU_KIEN_THE,    dieuKienLuonDung,   thongBaoTuDay,                              MAN_THONG_BAO},
+
+//  ---- 02 NGĂN MỚI: [Quay lại] [Nhận ngăn] ----
+    {MAN_NGAN_MOI,  SU_KIEN_NHAN,   dangChonNutTrai,    hanhDongKhongLamGi,                         MAN_CHINH},
+    {MAN_NGAN_MOI,  SU_KIEN_NHAN,   dangChonNutGiua,    moKhoaNganDeGuiDo,                          MAN_CHO_MO_CUA},
+    {MAN_NGAN_MOI,  SU_KIEN_HET_GIO,dieuKienLuonDung,   hanhDongKhongLamGi,                         MAN_CHINH},
+
+//  ---- 03 CHỜ MỞ CỬA: [Quay lại] ----
+    {MAN_CHO_MO_CUA,SU_KIEN_NGAN,   laCuaNganDangThaoTacMo,     hanhDongKhongLamGi,                 MAN_CUA_DANG_MO},
+    {MAN_CHO_MO_CUA,SU_KIEN_NHAN,   dangChonNutTrai,    khoaNganDangThaoTac,                        MAN_CHINH},
+    {MAN_CHO_MO_CUA,SU_KIEN_HET_GIO,dieuKienLuonDung,   khoaNganVaThongBaoHetGio,                   MAN_THONG_BAO},
+
+//  ---- 04 CỬA ĐANG MỞ: cửa đóng yên đủ 3 s mới khóa ----
+    {MAN_CUA_DANG_MO,SU_KIEN_HET_GIO,cuaNganDangThaoTacDangDong,khoaNganVaHoanTatThaoTac,           MAN_THONG_BAO},
+
+//  ---- 05 THÔNG BÁO ----
+    {MAN_THONG_BAO,SU_KIEN_HET_GIO, dieuKienLuonDung,    hanhDongKhongLamGi,                        MAN_CHINH},
+
+//  ---- 06 THẺ ĐÃ ĐĂNG KÝ: [Quay lại] [Mở tạm] [Trả ngăn] ----
+    {MAN_THE_DA_DK, SU_KIEN_NHAN,   dangChonNutTrai,    hanhDongKhongLamGi,                         MAN_CHINH},
+    {MAN_THE_DA_DK, SU_KIEN_NHAN,   dangChonNutGiua,    moKhoaNganDeMoTam,                          MAN_CHO_MO_CUA},
+    {MAN_THE_DA_DK, SU_KIEN_NHAN,   dangChonNutPhai,    moKhoaNganDeTraNgan,                        MAN_CHO_MO_CUA},
+    {MAN_THE_DA_DK,SU_KIEN_HET_GIO, dieuKienLuonDung,   hanhDongKhongLamGi,                         MAN_CHINH},
 };
 #define SO_LENH_DIEU_HUONG (sizeof(bangDieuHuong)/sizeof(bangDieuHuong[0]))
 
+// =====================================================================
+// 9. BỘ MÁY
+// =====================================================================
 // Nơi DUY NHẤT đổi màn: gán màn mới và in log.
 static void chuyenMan (ManHinh manMoi) {
+    thoiDiemVaoMan = xTaskGetTickCount();
     manHinh = manMoi;
-    printf("Chuyen sang man %02d\n", manMoi);
+    nutDangChon = 0;
+    printf("Chuyen sang man %02d (ngan %d, ly do %d, thong bao %d)\n", manMoi, nganDangThaoTac + 1, lyDoMoNgan, thongBao);
 }
 
 static void xuLySuKien (SuKien* suKien) {
+    if (suKien->loaiSuKien == SU_KIEN_XOAY) {
+        const uint8_t soNutCuaManHinh = soNutCuaMan[manHinh];
+        if (soNutCuaManHinh > 0) {
+            nutDangChon = (nutDangChon + suKien->giaTriXoay + soNutCuaManHinh) % soNutCuaManHinh;
+            printf("Con tro %d\n", nutDangChon);
+        }
+        thoiDiemVaoMan = xTaskGetTickCount();
+        return;                                                     // XOAY dừng ở đây
+    }
+    if (suKien->loaiSuKien == SU_KIEN_NHAN && suKien->giaTriNhan != 0) return;   // thả nút: bỏ qua
+    if (suKien->loaiSuKien == SU_KIEN_NGAN) {                       // không return: màn 03 vẫn cần tra bảng
+        cuaDangMo[suKien->soNgan - 1] = (suKien->giaTriDongMo == MUC_CUA_MO);
+        thoiDiemVaoMan = xTaskGetTickCount();                       // có thao tác cửa: đếm lại
+    }
+
+    // Mọi sự kiện còn lại (THẺ, NHAN xuống, HẾT GIỜ, NGĂN) đều tra bảng
     for (int i = 0; i < SO_LENH_DIEU_HUONG; i++) {
         const DieuHuong* dieuHuong = &bangDieuHuong[i];
-        if (dieuHuong->manHienTai == manHinh && dieuHuong->loaiSuKien == suKien->loaiSuKien && dieuHuong->dieuKien(suKien) == true) {
+        if (dieuHuong->manHienTai == manHinh && dieuHuong->loaiSuKien == suKien->loaiSuKien && dieuHuong->dieuKien(suKien)) {
             dieuHuong->hanhDong(suKien);
             chuyenMan(dieuHuong->manTiepTheo);
             return;
@@ -114,6 +293,19 @@ static void xuLySuKien (SuKien* suKien) {
     }
 }
 
+// Hết thời gian chờ của màn hiện tại -> tạo sự kiện HẾT GIỜ, xử lý như sự kiện thường
+static void kiemTraThoiGian () {
+    uint16_t thoiGianCho = thoiGianChoCuaMan[manHinh];
+    if (thoiGianCho == 0) return;                                   // màn không hết giờ
+    if (xTaskGetTickCount() - thoiDiemVaoMan >= pdMS_TO_TICKS(thoiGianCho)) {
+        SuKien suKienHetGio = { .loaiSuKien = SU_KIEN_HET_GIO };
+        xuLySuKien(&suKienHetGio);
+    }
+}
+
+// =====================================================================
+// 10. TASK VÀ KHỞI TẠO
+// =====================================================================
 // Task FSM: vào màn chính, rồi lặp lại việc chờ sự kiện từ hàng đợi (tối đa 100 ms) và xử lý.
 static void taskFSM (void*) {
     SuKien suKien;
@@ -123,6 +315,7 @@ static void taskFSM (void*) {
             printf("Da co su kien \n");
             xuLySuKien(&suKien);
         }
+        kiemTraThoiGian();
     }
 }
 

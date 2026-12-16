@@ -71,7 +71,7 @@ static void taskQuetThe (void*) {
     while (1) {
         SuKien suKien;
         suKien.loaiSuKien = SU_KIEN_THE;
-        uint8_t doDaiThe = docUid(suKien.UID);
+        uint8_t doDaiThe = docUid(suKien.giaTriTheUID);
         if (doDaiThe > 0) xQueueSend(hangDoiSuKien, &suKien, 0);
         vTaskDelay(pdMS_TO_TICKS(500));
     }

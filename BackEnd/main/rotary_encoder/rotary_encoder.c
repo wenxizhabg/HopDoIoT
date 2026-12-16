@@ -46,12 +46,12 @@ static void IRAM_ATTR ngatXoayEncoder (void *thamSo) {
     if (trangThaiNacMoi == 0b11) {
         SuKien suKienXoay = {
             .loaiSuKien = SU_KIEN_XOAY,
-            .giaTriNhan = 0,
+            .giaTriXoay = 0,
         };
-        if (tongNacXoayDaiSo >= 2) suKienXoay.giaTriNhan = +1;
-        else if (tongNacXoayDaiSo <= -2) suKienXoay.giaTriNhan = -1;
+        if (tongNacXoayDaiSo >= 2) suKienXoay.giaTriXoay = +1;
+        else if (tongNacXoayDaiSo <= -2) suKienXoay.giaTriXoay = -1;
         tongNacXoayDaiSo = 0;
-        if (suKienXoay.giaTriNhan != 0) xQueueSendFromISR(hangDoiSuKien, &suKienXoay, NULL);  
+        if (suKienXoay.giaTriXoay != 0) xQueueSendFromISR(hangDoiSuKien, &suKienXoay, NULL);  
         // NULL: thoát ngắt quay về task cũ(thường là task IDLE), task của FSM chờ tới tick sau ( nên trễ tối đa 10 ms).
         // có thể cải thiện để xong task này thfi chuyển qua task FSM ngay: truyền &canDoiTask; nếu = pdTRUE (vừa đánh thức task ưu tiên cao hơn)
         // thì portYIELD_FROM_ISR() để thoát ngắt là chuyển ngay sang FSM.
@@ -66,7 +66,7 @@ static void IRAM_ATTR ngatNhanEncoder (void*) {
     if ((thoiDiemSuonHienTai - thoiDiemSuonTruoc) > THOI_GIAN_ON_DINH) {
         SuKien suKienNhanNut = {
             .loaiSuKien = SU_KIEN_NHAN,
-            .giaTriNhan = gpio_get_level(CHAN_SW),
+            .giaTriNhan = mucNut,
         };
         thoiDiemSuonTruoc = thoiDiemSuonHienTai;
         mucNutCu = mucNut;

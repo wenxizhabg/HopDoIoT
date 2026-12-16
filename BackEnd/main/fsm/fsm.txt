@@ -28,21 +28,53 @@ Các lệnh điều hướng xếp theo thứ tự màn, giống luong_giao_dien
 
 Bảng hiện tại:
 
-  MÀN HIỆN TẠI  SỰ KIỆN      ĐIỀU KIỆN          HÀNH ĐỘNG                               MÀN TIẾP THEO
-  MAN_CHINH     SU_KIEN_THE  laUIDDaLienKet     chonNganDangThaoTacTheoUIDTrongSuKien   MAN_THE_DA_DK
-  MAN_CHINH     SU_KIEN_THE  conNganTrong       chonNganDangThaoTacChoUIDMoi            MAN_NGAN_MOI
-  MAN_CHINH     SU_KIEN_THE  dieuKienLuonDung   thongBaoTuDay                           MAN_THONG_BAO
+  MÀN HIỆN TẠI     SỰ KIỆN   ĐIỀU KIỆN                    HÀNH ĐỘNG                               MÀN TIẾP THEO
+  -- 01 MÀN CHÍNH --
+  MAN_CHINH        THE       laUIDDaLienKet               chonNganDangThaoTacTheoUIDTrongSuKien   MAN_THE_DA_DK
+  MAN_CHINH        THE       conNganTrong                 chonNganDangThaoTacChoUIDMoi            MAN_NGAN_MOI
+  MAN_CHINH        THE       dieuKienLuonDung             thongBaoTuDay                           MAN_THONG_BAO
+  -- 02 NGĂN MỚI: [Quay lại] [Nhận ngăn] --
+  MAN_NGAN_MOI     NHAN      dangChonNutTrai              hanhDongKhongLamGi                      MAN_CHINH
+  MAN_NGAN_MOI     NHAN      dangChonNutGiua              moKhoaNganDeGuiDo                       MAN_CHO_MO_CUA
+  MAN_NGAN_MOI     HET_GIO   dieuKienLuonDung             hanhDongKhongLamGi                      MAN_CHINH
+  -- 03 CHỜ MỞ CỬA: [Quay lại] --
+  MAN_CHO_MO_CUA   NGAN      laCuaNganDangThaoTacMo       hanhDongKhongLamGi                      MAN_CUA_DANG_MO
+  MAN_CHO_MO_CUA   NHAN      dangChonNutTrai              khoaNganDangThaoTac                     MAN_CHINH
+  MAN_CHO_MO_CUA   HET_GIO   dieuKienLuonDung             khoaNganVaThongBaoHetGio                MAN_THONG_BAO
+  -- 04 CỬA ĐANG MỞ: cửa đóng yên đủ 3 s mới khóa --
+  MAN_CUA_DANG_MO  HET_GIO   cuaNganDangThaoTacDangDong   khoaNganVaHoanTatThaoTac                MAN_THONG_BAO
+  -- 05 THÔNG BÁO --
+  MAN_THONG_BAO    HET_GIO   dieuKienLuonDung             hanhDongKhongLamGi                      MAN_CHINH
+  -- 06 THẺ ĐÃ ĐĂNG KÝ: [Quay lại] [Mở tạm] [Trả ngăn] --
+  MAN_THE_DA_DK    NHAN      dangChonNutTrai              hanhDongKhongLamGi                      MAN_CHINH
+  MAN_THE_DA_DK    NHAN      dangChonNutGiua              moKhoaNganDeMoTam                       MAN_CHO_MO_CUA
+  MAN_THE_DA_DK    NHAN      dangChonNutPhai              moKhoaNganDeTraNgan                     MAN_CHO_MO_CUA
+  MAN_THE_DA_DK    HET_GIO   dieuKienLuonDung             hanhDongKhongLamGi                      MAN_CHINH
+
+  (Tên sự kiện viết tắt: THE = SU_KIEN_THE, NHAN = SU_KIEN_NHAN, ...)
 
 
 2. QUY TẮC THỰC HIỆN
 --------------------
-Mỗi sự kiện, xuLySuKien() duyệt bảng từ trên xuống:
+Xử lý chung (đầu xuLySuKien, trước khi tra bảng):
+  - XOAY        Dời nutDangChon (vòng theo soNutCuaMan), đặt lại mốc thời gian, rồi DỪNG.
+                Không tra bảng.
+  - NHAN thả    (giaTriNhan != 0) bỏ qua, DỪNG. Chỉ NHAN xuống mới tra bảng.
+  - NGAN        Cập nhật cuaDangMo của ngăn đó, đặt lại mốc thời gian, rồi VẪN tra bảng.
 
+Tra bảng: xuLySuKien() duyệt bảng từ trên xuống:
   1. Lệnh điều hướng có manHienTai == màn hiện tại, loaiSuKien == loại sự kiện,
      và dieuKien(suKien) đúng -> lệnh khớp.
   2. Lệnh khớp đầu tiên được thực hiện: gọi hanhDong(suKien) -> chuyenMan(manTiepTheo) -> dừng.
      Mỗi sự kiện thực hiện tối đa một lệnh điều hướng.
   3. Không lệnh nào khớp -> bỏ qua sự kiện, màn giữ nguyên.
+
+Hết giờ:
+  - Mỗi vòng taskFSM gọi kiemTraThoiGian(). Màn có thoiGianChoCuaMan > 0 mà đã đứng
+    đủ thời gian đó (tính từ thoiDiemVaoMan) -> tạo SU_KIEN_HET_GIO, xử lý như sự kiện thường.
+  - thoiDiemVaoMan được đặt lại khi: chuyenMan, XOAY, mọi sự kiện NGAN.
+  - Màn 04: cửa đóng thì mốc được đặt lại; đứng yên đủ 3 s mà cửa vẫn đóng mới khóa.
+    Cửa mở lại trong 3 s -> điều kiện sai, không khóa, chờ lần đóng sau.
 
 Hệ quả:
   - Bảng tương đương chuỗi if / else if: thứ tự lệnh = thứ tự nhánh.
@@ -50,19 +82,42 @@ Hệ quả:
   - Hàm điều kiện có thể được gọi rồi lệnh vẫn không được thực hiện -> điều kiện chỉ đọc,
     không sửa biến nào.
   - Hành động chỉ chạy ở lệnh được thực hiện -> chỉ hành động được sửa dữ liệu.
-  - Hành động không tự đổi màn; đổi màn là việc của cột manTiepTheo.
+  - Hành động không tự đổi màn; đổi màn là việc của trường manTiepTheo.
   - Không gán manHinh trực tiếp; luôn đi qua chuyenMan().
 
 
 3. DỮ LIỆU FSM GIỮ
 ------------------
-  manHinh            Màn hiện tại (ManHinh: MAN_KHOI_DONG .. MAN_THE_DA_DK).
+Hằng số:
+  SO_NGAN            3.
+  SO_MAN_HINH        7 (MAN_KHOI_DONG .. MAN_THE_DA_DK).
+  MUC_CUA_MO         Mức công tắc khi cửa mở (0: đóng = 1, mở = 0).
+
+Thuộc tính của từng màn (chỉ số = màn, màn không ghi = 0):
+  soNutCuaMan        Số nút: NGAN_MOI = 2, CHO_MO_CUA = 1, THE_DA_DK = 3.
+  thoiGianChoCuaMan  Thời gian chờ (ms): NGAN_MOI = 15000, CHO_MO_CUA = 10000,
+                     CUA_DANG_MO = 3000, THONG_BAO = 3000, THE_DA_DK = 10000.
+                     0 = màn không hết giờ.
+
+Màn hình:
+  manHinh            Màn hiện tại.
+  nutDangChon        Nút đang chọn (0 = trái, 1 = giữa, 2 = phải). Vào màn mới -> 0.
+  thoiDiemVaoMan     Mốc tính hết giờ: lúc vào màn hoặc thao tác cuối (xoay, cửa).
+
+Ngăn và thẻ:
   UIDCuaNgan[3][4]   UID chủ của từng ngăn. UID toàn 0 = ngăn trống.
   UIDCuaNganTrong    Mảng UID toàn 0, dùng để tìm ngăn trống.
   UIDDangThaoTac     UID của thẻ đang thao tác.
   nganDangThaoTac    Ngăn k đang thao tác (0..2).
+  lyDoMoNgan         Lý do mở khóa ngăn k: LY_DO_GUI_DO, LY_DO_MO_TAM, LY_DO_TRA_NGAN.
   thongBao           Trường hợp của màn THÔNG BÁO
                      (TB_TU_DAY, TB_DA_GUI, TB_MO_TAM, TB_DA_TRA, TB_HET_GIO).
+
+Cửa:
+  cuaDangMo[3]       Trạng thái thực của cửa, cập nhật từ mọi sự kiện NGAN.
+
+Servo:
+  daKhoaNgan[3]      true = khóa, false = mở khóa. Khởi động: khóa cả 3.
 
 
 4. CÁC HÀM
@@ -70,23 +125,42 @@ Hệ quả:
 Bộ máy:
   khoiTaoFSM(hangDoi)    Lưu hàng đợi sự kiện chung, tạo taskFSM (ưu tiên 5).
   taskFSM()              chuyenMan(MAN_CHINH), rồi lặp: chờ sự kiện tối đa 100 ms,
-                         có sự kiện thì gọi xuLySuKien().
-  xuLySuKien(suKien)     Duyệt bảng điều hướng theo mục 2.
-  chuyenMan(manMoi)      Nơi duy nhất đổi màn: gán manHinh, in log.
+                         có sự kiện thì gọi xuLySuKien(); mỗi vòng gọi kiemTraThoiGian().
+  xuLySuKien(suKien)     Xử lý chung rồi duyệt bảng điều hướng theo mục 2.
+  kiemTraThoiGian()      Đủ thời gian chờ của màn -> tạo SU_KIEN_HET_GIO.
+  chuyenMan(manMoi)      Nơi duy nhất đổi màn: đặt lại mốc thời gian, gán manHinh,
+                         đưa nutDangChon về 0, in log.
 
-Tra cứu:
+Bổ trợ:
   timNganLienKetVoiUID(UID)  Ngăn đang liên kết với UID; -1 nếu không có.
   timNganTrong()             Ngăn trống đầu tiên (UID toàn 0); -1 nếu tủ đầy.
+  khoaNgan(ngan, khoa)       khoa = true: khóa, false: mở khóa. Ghi daKhoaNgan, in log
+                             (chưa điều khiển servo thật).
 
 Điều kiện (chỉ đọc):
-  laUIDDaLienKet       Thẻ vừa quét đã liên kết với một ngăn.
-  conNganTrong         Tủ còn ngăn trống.
-  dieuKienLuonDung     Luôn đúng (nhánh "còn lại").
+  dieuKienLuonDung           Luôn đúng (nhánh "còn lại").
+  dangChonNutTrai/Giua/Phai  nutDangChon == 0 / 1 / 2.
+  laUIDDaLienKet             Thẻ vừa quét đã liên kết với một ngăn.
+  conNganTrong               Tủ còn ngăn trống.
+  laCuaNganDangThaoTacMo     Sự kiện NGAN là cửa ngăn k vừa mở (đọc sự kiện).
+  cuaNganDangThaoTacDangDong Cửa ngăn k đang đóng (đọc cuaDangMo, không đọc sự kiện).
 
 Hành động:
+  hanhDongKhongLamGi     Không làm gì.
   chonNganDangThaoTacTheoUIDTrongSuKien
-                       Thẻ đã liên kết: nhớ UID, k = ngăn thẻ đang giữ.
+                         Thẻ đã liên kết: nhớ UID, k = ngăn thẻ đang giữ.
   chonNganDangThaoTacChoUIDMoi
-                       Thẻ mới: nhớ UID, k = ngăn trống đầu tiên.
-  thongBaoTuDay        thongBao = TB_TU_DAY.
-  hanhDongKhongLamGi   Không làm gì.
+                         Thẻ mới: nhớ UID, k = ngăn trống đầu tiên.
+  thongBaoTuDay          thongBao = TB_TU_DAY.
+  moKhoaNganDeGuiDo      lyDoMoNgan = GUI_DO,   mở khóa ngăn k.
+  moKhoaNganDeMoTam      lyDoMoNgan = MO_TAM,   mở khóa ngăn k.
+  moKhoaNganDeTraNgan    lyDoMoNgan = TRA_NGAN, mở khóa ngăn k.
+  khoaNganDangThaoTac    Khóa ngăn k (Quay lại ở màn 03), không đổi chủ ngăn.
+  khoaNganVaThongBaoHetGio
+                         Khóa ngăn k, thongBao = TB_HET_GIO.
+  khoaNganVaHoanTatThaoTac
+                         Khóa ngăn k, rồi theo lyDoMoNgan:
+                           GUI_DO   -> chủ ngăn k = UIDDangThaoTac, TB_DA_GUI
+                           MO_TAM   -> giữ nguyên chủ,              TB_MO_TAM
+                           TRA_NGAN -> chủ ngăn k = UID toàn 0,     TB_DA_TRA
+                         Nơi duy nhất đổi chủ ngăn theo thao tác người dùng.
