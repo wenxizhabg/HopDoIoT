@@ -113,10 +113,10 @@ void khoiTaoPN532 (QueueHandle_t handDoi) {
     i2c_master_bus_add_device (busI2c, &cauHinhPN532, &pn532);
 
     while (i2c_master_probe(busI2c, DIA_CHI,-1) != ESP_OK) {
-        printf("Khong co ket noi\n");
+        printf("Khong co ket noi đến PN532\n");
         vTaskDelay(pdMS_TO_TICKS(1000));
     }
-    printf("Da co ket noi\n");
+    printf("Da co ket noi đến PN532\n");
 
     uint8_t phanHoi[10];        // byte trạng thái + frame phản hồi (D5 15 / D5 33, không có dữ liệu)
 
