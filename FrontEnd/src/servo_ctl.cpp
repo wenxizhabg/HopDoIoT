@@ -50,7 +50,7 @@ static void xuatLenh(int i, uint8_t lenhServo) {
 
 void servoBatDau() {
     for (int i = 0; i < 3; i++) {
-        if (ledcAttachChannel(CHAN[i], TAN_SO, DO_PHAN_GIAI, KENH[i] == false))
+        if (ledcAttachChannel(CHAN[i], TAN_SO, DO_PHAN_GIAI, KENH[i]) == false)
             Serial.printf("servo %d: ledcAttachChannel loi\n", i + 1);
         mucTieu[i] = SERVO_NHA;
         xuatLenh(i, SERVO_NHA);

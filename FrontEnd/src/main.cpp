@@ -1,6 +1,69 @@
 #include <Arduino.h>
+#include <lvgl.h>
+#include "lgfx_config.hpp"
 #include "states_transfer.h"
 #include "servo_ctl.h"
+#include "app_ui.h"
+
+extern "C" {
+#include "ui/ui.h"
+}
+
+// ---------------- Màn hình ----------------
+static LGFX manHinh;                        // driver ST7789 (chân khai báo trong lgfx_config.hpp)
+
+// Đèn nền IO3: LEDC kênh 4 -> timer 2, tách khỏi timer 0/1 của servo (50 Hz)
+static const int      CHAN_DEN_NEN     = 3;
+static const uint8_t  KENH_DEN_NEN     = 4;
+static const uint32_t TAN_SO_DEN       = 5000;
+static const uint8_t  PHAN_GIAI_DEN    = 8;
+static const uint8_t  SANG_BINH_THUONG = 100;   // % độ sáng khi có người dùng
+static const uint8_t  SANG_CHO         = 20;    // % độ sáng khi lâu không có thao tác
+static const uint32_t GIAM_SANG_SAU_MS = 60000; // 60 s không có thao tác / sự kiện -> giảm sáng
+static uint8_t  doSangHienTai = 0;
+static uint32_t thoiDiemThaoTacCuoi = 0;        // lần cuối trạng thái từ ESP chính thay đổi
+
+// Đặt độ sáng đèn nền theo % (chỉ ghi LEDC khi giá trị khác)
+static void datDoSang(uint8_t phanTram) {
+    if (phanTram == doSangHienTai) return;
+    doSangHienTai = phanTram;
+    ledcWrite(CHAN_DEN_NEN, (uint32_t)phanTram * ((1u << PHAN_GIAI_DEN) - 1) / 100);
+    Serial.printf("Den nen: %u%%\n", phanTram);
+}
+
+// LVGL không đủ RAM vẽ cả khung (320x240x2 = 150 KB): vẽ từng dải 24 dòng rồi đẩy ra màn
+static const uint32_t RONG = 320;
+static const uint32_t CAO  = 240;
+static const uint32_t SO_DONG_DEM = 24;
+static uint8_t boDemVe[RONG * SO_DONG_DEM * 2];     // RGB565 = 2 byte/điểm
+
+static uint32_t layTickMs() { return millis(); }    // LVGL cần biết thời gian để chạy hiệu ứng
+
+// LVGL vẽ xong một vùng vào boDemVe -> đẩy vùng đó ra màn qua SPI
+static void dayRaManHinh(lv_display_t *disp, const lv_area_t *vung, uint8_t *diemAnh) {
+    uint32_t rong = lv_area_get_width(vung);
+    uint32_t cao  = lv_area_get_height(vung);
+    manHinh.pushImage(vung->x1, vung->y1, rong, cao, (lgfx::rgb565_t *)diemAnh);
+    lv_display_flush_ready(disp);
+}
+
+static void khoiTaoManHinh() {
+    manHinh.init();
+    manHinh.setRotation(1);                         // xoay ngang 320x240
+
+    ledcAttachChannel(CHAN_DEN_NEN, TAN_SO_DEN, PHAN_GIAI_DEN, KENH_DEN_NEN);
+    datDoSang(SANG_BINH_THUONG);
+
+    lv_init();
+    lv_tick_set_cb(layTickMs);
+    lv_display_t *disp = lv_display_create(RONG, CAO);
+    lv_display_set_flush_cb(disp, dayRaManHinh);
+    lv_display_set_buffers(disp, boDemVe, NULL, sizeof(boDemVe), LV_DISPLAY_RENDER_MODE_PARTIAL);
+
+    ui_init();                                      // EEZ tạo toàn bộ widget
+    uiKhoiTao();                                    // gom con trỏ widget, gắn hiệu ứng
+    uiHienThongBao("Đang khởi động", "Vui lòng chờ");
+}
 
 #define CHAN_RX 2               // Chân RX để nhận dữ liệu từ ESP chính
 #define CHAN_TX -1              // Không dùng TX để cần khai báo -1 để tránh dùng mặc định
@@ -53,9 +116,19 @@ void setup() {
     // 2. Servo: chiếm kênh LEDC 0..2, cả 3 ở trạng thái NHẢ cho tới khi có gói đầu tiên
     servoBatDau();
 
-    // 3. UART1 (RX = GPIO2) nhận gói tin COBS từ ESP chính
+    // 3. Màn hình: LovyanGFX -> đèn nền -> LVGL -> giao diện EEZ, hiện "Đang khởi động"
+    khoiTaoManHinh();
+
+    // 4. UART1 (RX = GPIO2) nhận gói tin COBS từ ESP chính
     Serial1.begin(115200, SERIAL_8N1, CHAN_RX, CHAN_TX);
     Serial1.setTimeout(50);
+}
+
+// Có thao tác / sự kiện không: trạng thái mới KHÁC trạng thái cũ (xoay, nhấn, thẻ, cửa, nguồn...).
+// Bỏ qua soGiayConLai: số đếm ngược tự đổi mỗi giây, không phải do người dùng.
+static bool coThaoTac(TrangThaiHeThong cu, TrangThaiHeThong moi) {
+    cu.soGiayConLai = moi.soGiayConLai = 0;
+    return memcmp(&cu, &moi, sizeof(TrangThaiHeThong)) != 0;
 }
 
 // Đọc một khung từ UART1. Trả về true nếu nhận được trạng thái hợp lệ (đã chép vào trangThaiNhan).
@@ -80,16 +153,24 @@ static bool nhanTrangThai() {
 }
 
 void loop() {
+    TrangThaiHeThong truocDo = trangThaiNhan;
     if (nhanTrangThai()) {
         soGoiNhan++;
+        if (coThaoTac(truocDo, trangThaiNhan)) thoiDiemThaoTacCuoi = millis();
         inTrangThai(trangThaiNhan);
         servoDatTrangThai(trangThaiNhan.nganDangKhoa);
+        uiApDungTrangThai(trangThaiNhan);
         thoiDiemNhanCuoi = millis();
         if (dangMatLienKet) { dangMatLienKet = false; Serial.println("Lien ket: da ket noi"); }
     } else if (!dangMatLienKet && millis() - thoiDiemNhanCuoi > MAT_LIEN_KET_MS) {
         dangMatLienKet = true;
         Serial.println("Lien ket: MAT (qua 1 s khong co goi) -> nha ca 3 servo");
         servoNhaTatCa();
+        uiHienThongBao("Đang kết nối lại", "Vui lòng chờ");
     }
     servoXuLy();            // đổi từng servo một, cách nhau 250 ms
+    datDoSang(millis() - thoiDiemThaoTacCuoi >= GIAM_SANG_SAU_MS ? SANG_CHO : SANG_BINH_THUONG);
+    ui_tick();              // tick của EEZ
+    lv_timer_handler();     // LVGL chạy hiệu ứng, vẽ lại vùng bị đổi
+    delay(5);
 }

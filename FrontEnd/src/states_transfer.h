@@ -1,7 +1,6 @@
 #ifndef STATES_TRANSFER_H
 #define STATES_TRANSFER_H
 
-#include "driver/uart.h"
 #include <stdint.h>
 #include <stddef.h>
 #include <stdbool.h>
@@ -9,9 +8,6 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-
-#define CONG_UART UART_NUM_1
-#define RX_PIN 2
 
 // Byte đầu tiên của mỗi gói cho biết loại gói (PHẢI khớp BackEnd/main/states_transfer.h)
 #define LOAI_GOI_TRANG_THAI 0x01
@@ -36,7 +32,6 @@ typedef struct {
 } TrangThaiHeThong;
 
 size_t cobsGiaiMa(const uint8_t *dauVao, size_t doDai, uint8_t *dauRa);
-void khoiTaoUartNhan(void);
 
 #ifdef __cplusplus
 }

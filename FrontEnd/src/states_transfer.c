@@ -20,17 +20,3 @@ size_t cobsGiaiMa(const uint8_t *dauVao, size_t doDai, uint8_t *dauRa) {
     }
     return viTriGhi;
 }
-
-void khoiTaoUartNhan(void) {
-    uart_config_t cauHinh = {
-        .baud_rate = 115200,
-        .data_bits = UART_DATA_8_BITS,
-        .parity    = UART_PARITY_DISABLE,
-        .stop_bits = UART_STOP_BITS_1,
-        .flow_ctrl = UART_HW_FLOWCTRL_DISABLE,
-        .source_clk = UART_SCLK_DEFAULT,
-    };
-    uart_driver_install(CONG_UART, 512, 0, 0, NULL, 0);
-    uart_param_config(CONG_UART, &cauHinh);
-    uart_set_pin(CONG_UART, UART_PIN_NO_CHANGE, RX_PIN, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
-}

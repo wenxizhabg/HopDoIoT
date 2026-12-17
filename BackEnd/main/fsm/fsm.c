@@ -456,13 +456,13 @@ static void kiemTraThoiGian () {
 // =====================================================================
 // 10. GỬI TRẠNG THÁI SANG ESP PHỤ
 // =====================================================================
-// Cuối mỗi vòng taskFSM: đủ CHU_KY_GUI_MS kể từ lần gửi trước thì điền trạng thái hiển thị
-// từ dữ liệu FSM (không sửa biến nào) rồi gửi. Gửi định kỳ 4 gói/s.
+// Cuối mỗi vòng taskFSM: điền trạng thái hiển thị từ dữ liệu FSM (không sửa biến nào), rồi
+//   - trạng thái KHÁC lần gửi trước -> gửi ngay (xoay encoder hiện liền trên màn);
+//   - không đổi -> đủ CHU_KY_GUI_MS mới gửi lại (nhịp tim: ESP phụ biết liên kết còn sống).
 #define CHU_KY_GUI_MS   250
 static void guiTrangThaiChoEspPhu () {
+    static TrangThaiHeThong daGui;                  // gói gửi lần trước
     static TickType_t thoiDiemGuiCuoi;
-    if (xTaskGetTickCount() - thoiDiemGuiCuoi < pdMS_TO_TICKS(CHU_KY_GUI_MS)) return;
-    thoiDiemGuiCuoi = xTaskGetTickCount();
 
     TrangThaiHeThong trangThai = {
         .manHinh         = manHinh,
@@ -484,7 +484,14 @@ static void guiTrangThaiChoEspPhu () {
         trangThai.nganDangMo[i] = nganDangMo[i];
         trangThai.nganDangKhoa[i] = nganDangKhoa[i];
     }
+
+    bool daDoi  = memcmp(&trangThai, &daGui, sizeof(TrangThaiHeThong)) != 0;
+    bool denHan = xTaskGetTickCount() - thoiDiemGuiCuoi >= pdMS_TO_TICKS(CHU_KY_GUI_MS);
+    if (!daDoi && !denHan) return;
+
     guiTrangThai(trangThai);
+    daGui = trangThai;
+    thoiDiemGuiCuoi = xTaskGetTickCount();
 }
 
 // =====================================================================
