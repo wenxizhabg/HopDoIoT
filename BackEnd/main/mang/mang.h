@@ -1,6 +1,7 @@
 #pragma once
 #include "freertos/idf_additions.h"
 #include <stdbool.h>
+#include <stdint.h>
 
 // Mạng = Wi-Fi station + đồng bộ giờ SNTP + cấp Wi-Fi qua BLE (app "ESP BLE Provisioning").
 //
@@ -10,7 +11,8 @@
 //   batDauCapWifi()        vào màn WIFI QR: sinh mã pop + chuỗi QR, bật BLE
 //   layChuoiQR()           chuỗi JSON để ESP phụ vẽ QR
 //   dungCapWifi()          rời màn WIFI QR (Quay lại / hết giờ)
-// Kết quả báo về FSM qua hàng đợi: SU_KIEN_CAP_WIFI_XONG, SU_KIEN_CAP_WIFI_LOI, SU_KIEN_CO_GIO.
+//   layIP()                hiện địa chỉ trang web ở màn Quản trị
+// Kết quả báo về FSM qua hàng đợi: SU_KIEN_CAP_WIFI_XONG, SU_KIEN_CAP_WIFI_LOI.
 
 typedef enum {
     MANG_MAT,           // chưa có IP                                   -> icon wifi_off
@@ -23,3 +25,4 @@ TrangThaiMang layTrangThaiMang ();
 void batDauCapWifi ();
 void dungCapWifi ();
 const char* layChuoiQR ();
+uint32_t layIP ();             // IP của tủ (4 byte theo thứ tự a.b.c.d trong bộ nhớ), 0 = chưa có

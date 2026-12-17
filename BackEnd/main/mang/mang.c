@@ -1,5 +1,6 @@
 #include "mang.h"
 #include "su_kien.h"
+#include "log_web/log_web.h"
 #include "esp_attr.h"
 #include "esp_event.h"
 #include "esp_mac.h"
@@ -33,6 +34,7 @@ static RTC_DATA_ATTR wifi_config_t wifiDaLuu;
 
 static volatile bool coCauHinh;                 // đang có Wi-Fi để kết nối
 static volatile bool coIP;
+static volatile uint32_t diaChiIP;               // IP router cấp (0 = chưa có)
 static volatile TickType_t thoiDiemCoGio;       // lần lấy được giờ gần nhất (0 = chưa lần nào)
 static esp_timer_handle_t henKetNoiLai;
 
@@ -56,7 +58,7 @@ static void guiSuKien (SuKien suKien) {
 static void khiCoGio (struct timeval* tv) {
     thoiDiemCoGio = xTaskGetTickCount();
     esp_wifi_get_config(WIFI_IF_STA, &wifiDaLuu);          // đọc Wi-Fi driver đang dùng
-    printf("Mang: co gio, luu Wi-Fi \"%s\"\n", (char*)wifiDaLuu.sta.ssid);
+    inLog("Mang: co gio, luu Wi-Fi \"%s\"\n", (char*)wifiDaLuu.sta.ssid);
 }
 
 // =====================================================================
@@ -72,11 +74,14 @@ static void xuLySuKienMang (void*, esp_event_base_t nguon, int32_t ma, void* duL
 
     } else if (nguon == WIFI_EVENT && ma == WIFI_EVENT_STA_DISCONNECTED) {  // mất / không vào được Wi-Fi
         coIP = false;
+        diaChiIP = 0;
         if (!dangCapPhat && coCauHinh) esp_timer_start_once(henKetNoiLai, KET_NOI_LAI_US);
 
     } else if (nguon == IP_EVENT && ma == IP_EVENT_STA_GOT_IP) {        // router đã cấp IP
+        ip_event_got_ip_t* suKienIP = duLieu;
         coIP = true;
-        printf("Mang: co IP\n");
+        diaChiIP = suKienIP->ip_info.ip.addr;
+        inLog("Mang: co IP " IPSTR "\n", IP2STR(&suKienIP->ip_info.ip));
         esp_sntp_restart();                                 // hỏi giờ ngay, không chờ hết 1 phút
 
     } else if (nguon == NETWORK_PROV_EVENT && ma == NETWORK_PROV_WIFI_CRED_FAIL) {  // Wi-Fi điện thoại gửi không vào được
@@ -88,9 +93,6 @@ static void xuLySuKienMang (void*, esp_event_base_t nguon, int32_t ma, void* duL
     } else if (nguon == NETWORK_PROV_EVENT && ma == NETWORK_PROV_WIFI_CRED_SUCCESS) {  // Wi-Fi mới đã có IP
         coCauHinh = true;
         guiSuKien((SuKien){ .loaiSuKien = SU_KIEN_CAP_WIFI_XONG });
-
-    } else if (nguon == NETWORK_PROV_EVENT && ma == NETWORK_PROV_END) {   // cấp xong, component tự dừng
-        dungCapWifi();
     }
 }
 
@@ -107,16 +109,19 @@ static void taskCapWifi (void*) {
             network_prov_mgr_config_t cauHinh = {
                 .scheme = network_prov_scheme_ble,                          // cấp qua BLE
                 .scheme_event_handler = NETWORK_PROV_EVENT_HANDLER_NONE,    // giữ bộ nhớ BT -> lần sau bật lại được
+                // thử kết nối 3 lần mới báo lỗi: BLE chiếm ăng-ten nên lần đầu hay quá giờ bắt tay dù đúng mật khẩu
+                .network_prov_wifi_conn_cfg = { .wifi_conn_attempts = 3 },
             };
             network_prov_mgr_init(cauHinh);                 // chuẩn bị bộ cấp Wi-Fi
+            network_prov_mgr_disable_auto_stop(1000);       // không tự dừng sau khi cấp xong: chỉ FSM ra lệnh tắt
             dangCapPhat = true;
             network_prov_mgr_start_provisioning(NETWORK_PROV_SECURITY_1, maPop, tenBLE, NULL);  // phát BLE tên tenBLE, cần mã pop
-            printf("Mang: bat BLE %s, pop %s\n", tenBLE, maPop);
+            inLog("Mang: bat BLE %s, pop %s\n", tenBLE, maPop);
 
         } else if (lenh == LENH_TAT && dangCapPhat) {
             network_prov_mgr_deinit();                      // tắt BLE, dọn bộ cấp Wi-Fi
             dangCapPhat = false;
-            printf("Mang: tat BLE\n");
+            inLog("Mang: tat BLE\n");
             if (!coIP) {                                    // cấp hỏng / bỏ dở: quay về Wi-Fi cũ
                 esp_wifi_disconnect();
                 coCauHinh = wifiDaLuu.sta.ssid[0] != '\0';
@@ -152,6 +157,10 @@ void dungCapWifi () {
 
 const char* layChuoiQR () {
     return chuoiQR;
+}
+
+uint32_t layIP () {
+    return diaChiIP;
 }
 
 // =====================================================================

@@ -35,43 +35,79 @@ Bảng hiện tại:
   MAN_CHINH        THE       dieuKienLuonDung             thongBaoTuDay                           MAN_THONG_BAO
   MAN_CHINH        NHAN      laMangDu                     batDauNhapMa                            MAN_NHAP_MA
   MAN_CHINH        NHAN      dieuKienLuonDung             batDauCapWifiTuFSM                      MAN_WIFI_QR
+  MAN_CHINH        WEB_DANG_NHAP dieuKienLuonDung         batDauQuanTriWeb                        MAN_WEB
   -- 02 NGĂN MỚI: [Quay lại] [Nhận ngăn] --
   MAN_NGAN_MOI     NHAN      dangChonNutTrai              hanhDongKhongLamGi                      MAN_CHINH
-  MAN_NGAN_MOI     NHAN      dangChonNutGiua              moKhoaNganDeGuiDo                       MAN_CHO_MO_CUA
+  MAN_NGAN_MOI     NHAN      dangChonNutGiuaVaCoAdapter   moKhoaNganDeGuiDo                       MAN_CHO_MO_CUA
   MAN_NGAN_MOI     HET_GIO   dieuKienLuonDung             hanhDongKhongLamGi                      MAN_CHINH
   -- 03 CHỜ MỞ CỬA: [Quay lại] --
   MAN_CHO_MO_CUA   NGAN      laCuaNganDangThaoTacMo       hanhDongKhongLamGi                      MAN_CUA_DANG_MO
+  MAN_CHO_MO_CUA   NHAN      laWebMoNganVaChonNutTrai     khoaNganDangThaoTac                     MAN_WEB
+  MAN_CHO_MO_CUA   WEB_QUAY_LAI laWebMoNgan               khoaNganDangThaoTac                     MAN_WEB
+  MAN_CHO_MO_CUA   NHAN      laQuanTriMoNganVaChonNutTrai khoaNganDangThaoTac                     MAN_QUAN_TRI
   MAN_CHO_MO_CUA   NHAN      dangChonNutTrai              khoaNganDangThaoTac                     MAN_CHINH
   MAN_CHO_MO_CUA   HET_GIO   dieuKienLuonDung             khoaNganVaThongBaoHetGio                MAN_THONG_BAO
   -- 04 CỬA ĐANG MỞ: cửa đóng là sang THÔNG BÁO ngay (chưa khóa) --
   MAN_CUA_DANG_MO  NGAN      laCuaNganDangThaoTacDong     hoanTatThaoTac                          MAN_THONG_BAO
   -- 05 THÔNG BÁO: hết 3 s mà cửa đang đóng thì khóa rồi rời màn --
-  MAN_THONG_BAO    HET_GIO   laThongBaoMaMoi              hanhDongKhongLamGi                      MAN_QUAN_TRI
-  MAN_THONG_BAO    HET_GIO   laThongBaoMang               hanhDongKhongLamGi                      MAN_CHINH
+  MAN_THONG_BAO    HET_GIO   laThongBaoMaMoi              hanhDongKhongLamGi                      MAN_CAU_HINH
+  MAN_THONG_BAO    HET_GIO   laThongBaoMangTuQuanTri      dungCapWifiTuFSM                        MAN_CAU_HINH
+  MAN_THONG_BAO    HET_GIO   laThongBaoMang               dungCapWifiTuFSM                        MAN_CHINH
+  MAN_THONG_BAO    HET_GIO   laThongBaoCuaWebVaCuaDong    khoaNganDangThaoTac                     MAN_WEB
   MAN_THONG_BAO    HET_GIO   laThongBaoCuaQuanTriVaCuaDong khoaNganDangThaoTac                    MAN_QUAN_TRI
   MAN_THONG_BAO    HET_GIO   cuaNganDangThaoTacDangDong   khoaNganDangThaoTac                     MAN_CHINH
   -- 06 THẺ ĐÃ ĐĂNG KÝ: [Quay lại] [Mở tạm] [Trả ngăn] --
   MAN_THE_DA_DK    NHAN      dangChonNutTrai              hanhDongKhongLamGi                      MAN_CHINH
-  MAN_THE_DA_DK    NHAN      dangChonNutGiua              moKhoaNganDeMoTam                       MAN_CHO_MO_CUA
-  MAN_THE_DA_DK    NHAN      dangChonNutPhai              moKhoaNganDeTraNgan                     MAN_CHO_MO_CUA
+  MAN_THE_DA_DK    NHAN      dangChonNutGiuaVaCoAdapter   moKhoaNganDeMoTam                       MAN_CHO_MO_CUA
+  MAN_THE_DA_DK    NHAN      dangChonNutPhaiVaCoAdapter   moKhoaNganDeTraNgan                     MAN_CHO_MO_CUA
   MAN_THE_DA_DK    HET_GIO   dieuKienLuonDung             hanhDongKhongLamGi                      MAN_CHINH
-  (07..10 quản trị: xem bangDieuHuong trong fsm.c)
+  -- 07 NHẬP MÃ: [Quay lại] [ô1..ô6] [Xác nhận], 30 s --
+  MAN_NHAP_MA      NHAN      dangChonNutTrai              hanhDongKhongLamGi                      MAN_CHINH
+  MAN_NHAP_MA      NHAN      dangChonXacNhanVaMaDung      hanhDongKhongLamGi                      MAN_QUAN_TRI
+  MAN_NHAP_MA      NHAN      dangChonXacNhanVaDaNhapDu    thongBaoSaiMa                           MAN_THONG_BAO
+  MAN_NHAP_MA      NHAN      dangChonOMa                  batDauSuaO                              MAN_NHAP_MA
+  MAN_NHAP_MA      HET_GIO   dieuKienLuonDung             hanhDongKhongLamGi                      MAN_CHINH
+  -- 08 QUẢN TRỊ: [Quay lại] [Quản lý ngăn] [Cấu hình], 15 s --
+  MAN_QUAN_TRI     NHAN      dangChonNutTrai              hanhDongKhongLamGi                      MAN_CHINH
+  MAN_QUAN_TRI     NHAN      dangChonNutGiua              chonNganDauTien                         MAN_CHON_NGAN
+  MAN_QUAN_TRI     NHAN      dangChonNutPhai              hanhDongKhongLamGi                      MAN_CAU_HINH
+  MAN_QUAN_TRI     HET_GIO   dieuKienLuonDung             hanhDongKhongLamGi                      MAN_CHINH
+  -- 09 CHỌN NGĂN: [Quay lại] [ô ngăn 1..3], 15 s --
+  MAN_CHON_NGAN    NHAN      dangChonNutTrai              hanhDongKhongLamGi                      MAN_QUAN_TRI
+  MAN_CHON_NGAN    NHAN      dangChonONgan                chonNganTheoONganDangChon               MAN_QUAN_LY_NGAN
+  MAN_CHON_NGAN    HET_GIO   dieuKienLuonDung             hanhDongKhongLamGi                      MAN_QUAN_TRI
+  -- 10 QUẢN LÝ NGĂN: [Quay lại] [Mở ngăn] [Thu hồi], 15 s --
+  MAN_QUAN_LY_NGAN NHAN      dangChonNutTrai              hanhDongKhongLamGi                      MAN_CHON_NGAN
+  MAN_QUAN_LY_NGAN NHAN      dangChonNutGiuaVaCoAdapter   moKhoaNganDeQuanTri                     MAN_CHO_MO_CUA
+  MAN_QUAN_LY_NGAN NHAN      dangChonNutPhai              thuHoiNgan                              MAN_THONG_BAO
+  MAN_QUAN_LY_NGAN HET_GIO   dieuKienLuonDung             hanhDongKhongLamGi                      MAN_QUAN_TRI
   -- 11 WIFI QR: [Quay lại], 180 s --
+  MAN_WIFI_QR      NHAN      laCapWifiTuQuanTriVaChonNutTrai dungCapWifiTuFSM                     MAN_CAU_HINH
   MAN_WIFI_QR      NHAN      dangChonNutTrai              dungCapWifiTuFSM                        MAN_CHINH
   MAN_WIFI_QR      CAP_WIFI_LOI  dieuKienLuonDung         ghiLoiCapWifi                           MAN_WIFI_QR
   MAN_WIFI_QR      CAP_WIFI_XONG dieuKienLuonDung         thongBaoDaKetNoiWifi                    MAN_THONG_BAO
+  MAN_WIFI_QR      HET_GIO   laCapWifiTuQuanTri           dungCapWifiTuFSM                        MAN_QUAN_TRI
   MAN_WIFI_QR      HET_GIO   dieuKienLuonDung             dungCapWifiTuFSM                        MAN_CHINH
-  (08 QUẢN TRỊ thêm: NHAN dangChonNutPhai -> taoMaMoi -> MAN_MA_MOI_QR)
-  -- 12 MÃ MỚI QR: [Quay lại] [Tiếp tục], 120 s --
-  MAN_MA_MOI_QR    NHAN      dangChonNutTrai              hanhDongKhongLamGi                      MAN_QUAN_TRI
+  -- 12 MÃ MỚI QR: [Quay lại] [Tiếp tục], 180 s --
+  MAN_MA_MOI_QR    NHAN      dangChonNutTrai              hanhDongKhongLamGi                      MAN_CAU_HINH
   MAN_MA_MOI_QR    NHAN      dangChonNutGiua              batDauNhapMa                            MAN_MA_MOI_NHAP
-  MAN_MA_MOI_QR    HET_GIO   dieuKienLuonDung             hanhDongKhongLamGi                      MAN_CHINH
-  -- 13 XÁC NHẬN MÃ MỚI: [Quay lại] [ô1..ô6] [Xác nhận], 60 s --
+  MAN_MA_MOI_QR    HET_GIO   dieuKienLuonDung             hanhDongKhongLamGi                      MAN_QUAN_TRI
+  -- 13 XÁC NHẬN MÃ MỚI: [Quay lại] [ô1..ô6] [Xác nhận], 30 s --
   MAN_MA_MOI_NHAP  NHAN      dangChonNutTrai              hanhDongKhongLamGi                      MAN_MA_MOI_QR
   MAN_MA_MOI_NHAP  NHAN      dangChonXacNhanVaMaMoiDung   luuMaMoi                                MAN_THONG_BAO
   MAN_MA_MOI_NHAP  NHAN      dangChonXacNhanVaDaNhapDu    batDauNhapMa                            MAN_MA_MOI_NHAP
   MAN_MA_MOI_NHAP  NHAN      dangChonOMa                  batDauSuaO                              MAN_MA_MOI_NHAP
-  MAN_MA_MOI_NHAP  HET_GIO   dieuKienLuonDung             hanhDongKhongLamGi                      MAN_CHINH
+  MAN_MA_MOI_NHAP  HET_GIO   dieuKienLuonDung             hanhDongKhongLamGi                      MAN_QUAN_TRI
+  -- 14 WEB: quản trị dùng web, tủ không nhận thẻ / nút, 30 s --
+  MAN_WEB          WEB_MO_NGAN   coAdapter                moKhoaNganChoWeb                        MAN_CHO_MO_CUA
+  MAN_WEB          WEB_THU_HOI   dieuKienLuonDung         thuHoiNganTuWeb                         MAN_WEB
+  MAN_WEB          WEB_QUAY_LAI  dieuKienLuonDung         ketThucQuanTriWeb                       MAN_CHINH
+  MAN_WEB          HET_GIO       dieuKienLuonDung         ketThucQuanTriWeb                       MAN_CHINH
+  -- 15 CẤU HÌNH: [Quay lại] [Mã PIN mới] [Wi-Fi mới], 15 s --
+  MAN_CAU_HINH     NHAN      dangChonNutTrai              hanhDongKhongLamGi                      MAN_QUAN_TRI
+  MAN_CAU_HINH     NHAN      dangChonNutGiua              taoMaMoi                                MAN_MA_MOI_QR
+  MAN_CAU_HINH     NHAN      dangChonNutPhai              batDauCapWifiTuFSM                      MAN_WIFI_QR
+  MAN_CAU_HINH     HET_GIO   dieuKienLuonDung             hanhDongKhongLamGi                      MAN_QUAN_TRI
 
   (Tên sự kiện viết tắt: THE = SU_KIEN_THE, NHAN = SU_KIEN_NHAN, ...)
 
@@ -109,6 +145,9 @@ Mạng (module mang/, FSM chỉ gọi hàm và nhận sự kiện):
       MANG_DU       có IP, SNTP thành công trong 1 phút qua      -> icon wifi
   - SNTP hỏi giờ mỗi 1 phút (3 máy chủ); mỗi lần có IP thì hỏi lại ngay.
   - Nút Quản trị: MANG_DU -> nhập mã; còn lại -> màn WIFI QR (cấp Wi-Fi qua BLE).
+  - Đổi Wi-Fi khi đang có mạng: Quản trị -> Cấu hình -> Wi-Fi mới -> màn WIFI QR.
+    capWifiTuQuanTri nhớ vào màn QR từ đâu: Quay lại / xong về CẤU HÌNH, hết giờ về QUẢN TRỊ;
+    vào từ MÀN CHÍNH thì về MÀN CHÍNH như cũ.
   - Wi-Fi lưu trong RTC RAM (giữ qua deep sleep, mất nguồn là mất), và CHỈ lưu khi
     Wi-Fi mới đã lấy được giờ. Cấp lỗi / bỏ dở -> quay về Wi-Fi cũ.
   - Cấp lỗi (sai mật khẩu / không thấy mạng): ở lại màn QR, hiện lý do, điện thoại gửi lại được.
@@ -116,31 +155,68 @@ Mạng (module mang/, FSM chỉ gọi hàm và nhận sự kiện):
 
 Mã quản trị (totp/):
   - Chưa tạo mã: mã quản trị là 000000. Đã tạo: TOTP 6 số theo giờ, chấp nhận lệch ±30 s.
-  - Quản trị -> Mã mới: sinh khóa mới (chỉ trong RAM), hiện QR otpauth:// cho app xác thực
+  - Quản trị -> Cấu hình -> Mã PIN mới: sinh khóa mới (chỉ trong RAM), hiện QR otpauth:// cho app xác thực
     (Google Authenticator...). Tiếp tục -> nhập mã app đang hiện:
-      khớp -> lưu đè khóa cũ vào RTC RAM, báo "Đã lưu mã mới", về QUẢN TRỊ;
+      khớp -> lưu đè khóa cũ vào RTC RAM, báo "Đã lưu mã mới", về CẤU HÌNH;
       sai  -> xóa 6 ô, nhập lại. Bỏ dở -> khóa cũ giữ nguyên.
   - Khóa nằm ở RTC RAM như UIDCuaNgan: mất nguồn thì về lại 000000.
   - TOTP cần giờ đúng: vào NHẬP MÃ chỉ khi MANG_DU (xem phần Mạng).
 
+Quản trị qua web (web/web.c, trang web/quantri.html):
+  - Địa chỉ: http://<IP>/quantri. Màn 08 QUẢN TRỊ trên tủ hiện "Quản trị qua web: <IP>/quantri" khi có IP
+    (IP gửi sang ESP phụ trong TrangThaiHeThong.ip).
+  - Web không sửa dữ liệu FSM. Web chỉ:
+      đọc   layThongTinWeb() (ảnh chụp: màn, ngăn k, số giây còn lại, adapter, UID, lúc nhận ngăn, cửa, khóa)
+      gửi   sự kiện vào hàng đợi: WEB_DANG_NHAP, WEB_QUAY_LAI, WEB_MO_NGAN, WEB_THU_HOI (soNgan 1..3)
+    Làm được hay không là do bảng điều hướng, giống nút trên tủ.
+  - Đăng nhập: mã quản trị như trên tủ (kiemTraMaQuanTri: TOTP, chưa tạo mã thì 000000).
+      Chỉ khi tủ đang ở 01 MÀN CHÍNH (không ai dùng). Màn khác -> báo "Tủ đang có người dùng".
+      Sai mã -> 5 s sau mới cho thử tiếp (chống dò mã).
+      Đúng -> web cấp cookie phiên, gửi WEB_DANG_NHAP -> FSM sang 14 WEB, dangQuanTriWeb = true.
+  - Màn 14 WEB: ESP phụ hiện "Đang quản trị qua web", "Tự thoát sau N giây". Thẻ, nút trên tủ
+    không có lệnh ở màn này nên bị bỏ qua. Không ngủ (chỉ ngủ ở màn chính).
+  - Mở ngăn từ web: lyDoMoNgan = LY_DO_WEB, đi đúng luồng 03 -> 04 -> 05 như quản trị trên tủ,
+    xong thì về 14 WEB. Người đứng ở tủ vẫn thấy hướng dẫn mở cửa.
+    Cần có adapter (điều kiện coAdapter).
+  - Thu hồi từ web: xóa chủ ngăn, ở lại 14 WEB (đếm lại 30 s).
+  - Nút Quay lại trên web (WEB_QUAY_LAI) làm theo màn tủ đang hiện:
+      14 WEB          -> đăng xuất, về 01 MÀN CHÍNH
+      03 CHỜ MỞ CỬA   -> khóa lại ngăn k, về 14 WEB
+      04, 05          -> không có lệnh (web tô mờ nút, chờ cửa đóng)
+    Web chỉ xóa phiên khi FSM đã thật sự thoát (dangQuanTriWeb = false).
+  - Đã đăng nhập = cookie đúng VÀ dangQuanTriWeb. Hết 30 s ở 14 WEB -> ketThucQuanTriWeb,
+    trang web tự về ô nhập mã.
+  - Lệnh từ web chờ FSM xử lý (100 ms) rồi trả về trạng thái mới -> trang đổi ngay sau khi bấm.
+    Trang hỏi trạng thái mỗi 0,5 s để thấy cửa đóng mở, tủ tự đăng xuất.
+  - Web chạy HTTP thường (không HTTPS): chỉ dùng trong mạng nhà, phiên ngắn 30 s.
+
+Log (log_web/):
+  - inLog() thay printf: in ra UART và giữ trong bộ đệm 2 KB cho trang http://<IP>/log lấy về.
+  - Không in số mã đang nhập (ai vào /log cũng đọc được).
+
 Thời gian chờ (theo việc người dùng đang làm, nhất quán toàn tủ):
   TG_THONG_BAO   3 s    màn 05 THÔNG BÁO
   TG_CHON       15 s    chọn nút / mở cửa: 02 NGĂN MỚI, 03 CHỜ MỞ CỬA, 06 THẺ ĐÃ ĐK,
-                        08 QUẢN TRỊ, 09 CHỌN NGĂN, 10 QUẢN LÝ NGĂN
+                        08 QUẢN TRỊ, 09 CHỌN NGĂN, 10 QUẢN LÝ NGĂN, 15 CẤU HÌNH
   TG_NHAP_MA    30 s    nhập 6 số: 07 NHẬP MÃ, 13 XÁC NHẬN MÃ MỚI
   TG_QUET_QR   180 s    dùng điện thoại quét QR: 11 WIFI QR, 12 MÃ MỚI QR
+  TG_WEB        30 s    quản trị web không có lệnh: 14 WEB -> tự đăng xuất
   THOI_GIAN_CHO_NGU 30 s  đứng yên ở 01 MÀN CHÍNH khi chạy pin -> ngủ
   THOI_GIAN_KHOA_SAU_DONG 3 s  ngăn mở lúc khởi động, cửa đóng yên đủ lâu thì tự khóa
   Mốc đếm (thoiDiemVaoMan) đặt lại khi vào màn, khi xoay, khi đóng mở cửa.
 
 Hết giờ đi đâu:
-  - Màn con của quản trị (09, 10, 12, 13, và 03 khi quản trị mở ngăn) -> về 08 QUẢN TRỊ.
+  - Màn con của quản trị (09, 10, 12, 13, 15, 11 khi vào từ cấu hình, 03 khi quản trị mở ngăn)
+    -> về 08 QUẢN TRỊ.
     Nút Quay lại lùi một bậc, cuối cùng cũng về 08 QUẢN TRỊ.
-  - 08 QUẢN TRỊ và các màn của người dùng -> về 01 MÀN CHÍNH.
+  - Màn con của quản trị web (03, 05 khi web mở ngăn) -> về 14 WEB.
+  - 08 QUẢN TRỊ, 14 WEB và các màn của người dùng -> về 01 MÀN CHÍNH.
 
-Mất adapter (chạy pin): servo không có điện nên khóa mọi chức năng mở ngăn:
-  - MÀN CHÍNH bỏ qua thẻ (chỉ đếm lại giờ), ESP phụ hiện "Đang mất điện · Tạm ngưng mở ngăn".
-  - Nút mở ngăn (Nhận ngăn, Mở tạm, Trả ngăn, Mở ngăn) không nhận; ESP phụ tô mờ.
+Mất adapter (chạy pin): servo không có điện nên chỉ khóa chức năng mở ngăn:
+  - Vẫn quét thẻ như thường (vào NGĂN MỚI / THẺ ĐÃ ĐK để xem ngăn).
+  - Nút mở ngăn (Nhận ngăn, Mở tạm, Trả ngăn, Mở ngăn, mở ngăn từ web) không nhận:
+    điều kiện ...VaCoAdapter / coAdapter sai. ESP phụ tô mờ nút, hiện "Đang mất điện ..."
+    ở MÀN CHÍNH, NGĂN MỚI, THẺ ĐÃ ĐK.
   - Lúc mất adapter đặt lại thoiDiemVaoMan: bắt đầu đếm từ đây.
 
 Ngủ:
@@ -175,30 +251,35 @@ Hệ quả:
 ------------------
 Hằng số:
   SO_NGAN            3.
-  SO_MAN_HINH        7 (MAN_KHOI_DONG .. MAN_THE_DA_DK).
+  SO_MAN_HINH        16 (MAN_KHOI_DONG .. MAN_CAU_HINH).
   MUC_CUA_MO         Mức công tắc khi cửa mở (0: đóng = 1, mở = 0).
   THOI_GIAN_CHO_NGU  30000 ms: chạy pin, đứng yên ở MÀN CHÍNH chừng này thì ngủ.
 
 Thuộc tính của từng màn (chỉ số = màn, màn không ghi = 0):
-  soNutCuaMan        Số nút: NGAN_MOI = 2, CHO_MO_CUA = 1, THE_DA_DK = 3.
-  thoiGianChoCuaMan  Thời gian chờ (ms): NGAN_MOI = 15000, CHO_MO_CUA = 10000,
-                     CUA_DANG_MO = 3000, THONG_BAO = 3000, THE_DA_DK = 10000.
-                     0 = màn không hết giờ.
+  soNutCuaMan        Số vị trí con trỏ: CHINH = 1, NGAN_MOI = 2, CHO_MO_CUA = 1, THE_DA_DK = 3,
+                     NHAP_MA = 8, QUAN_TRI = 3, CHON_NGAN = 4, QUAN_LY_NGAN = 3,
+                     WIFI_QR = 1, MA_MOI_QR = 2, MA_MOI_NHAP = 8, CAU_HINH = 3.
+  thoiGianChoCuaMan  Thời gian chờ, theo bảng "Thời gian chờ" ở mục 2 (TG_THONG_BAO, TG_CHON,
+                     TG_NHAP_MA, TG_QUET_QR, TG_WEB). 0 = màn không hết giờ (CHINH, CUA_DANG_MO).
 
 Màn hình:
   manHinh            Màn hiện tại.
-  nutDangChon        Nút đang chọn (0 = trái, 1 = giữa, 2 = phải). Vào màn mới -> 0.
+  nutDangChon        Vị trí con trỏ (0 = trái, 1 = giữa, 2 = phải; màn nhập mã / chọn ngăn có thêm ô).
+                     Vào màn mới -> 0 (CHỌN NGĂN: ô của ngăn k).
   thoiDiemVaoMan     Mốc tính hết giờ: lúc vào màn hoặc thao tác cuối (xoay, cửa).
 
 Ngăn và thẻ:
   UIDCuaNgan[3][4]   UID chủ của từng ngăn. UID toàn 0 = ngăn trống.
                      RTC_DATA_ATTR: giữ qua deep sleep; cấp điện lại / reset thì về toàn 0.
   UIDCuaNganTrong    Mảng UID toàn 0, dùng để tìm ngăn trống.
+  thoiDiemLienKet[3] Lúc thẻ nhận ngăn (time(NULL) khi gửi đồ xong), web hiện. RTC_DATA_ATTR như UIDCuaNgan.
   UIDDangThaoTac     UID của thẻ đang thao tác.
   nganDangThaoTac    Ngăn k đang thao tác (0..2).
-  lyDoMoNgan         Lý do mở khóa ngăn k: LY_DO_GUI_DO, LY_DO_MO_TAM, LY_DO_TRA_NGAN.
-  thongBao           Trường hợp của màn THÔNG BÁO
-                     (TB_TU_DAY, TB_DA_GUI, TB_MO_TAM, TB_DA_TRA, TB_HET_GIO).
+  lyDoMoNgan         Lý do mở khóa ngăn k: LY_DO_GUI_DO, LY_DO_MO_TAM, LY_DO_TRA_NGAN,
+                     LY_DO_QUAN_TRI, LY_DO_WEB.
+  thongBao           Trường hợp của màn THÔNG BÁO: TB_TU_DAY, TB_DA_GUI, TB_MO_TAM, TB_DA_TRA,
+                     TB_HET_GIO, TB_SAI_MA, TB_QUAN_TRI_DA_KHOA, TB_DA_THU_HOI,
+                     TB_DA_KET_NOI_WIFI, TB_DA_LUU_MA.
 
 Cửa:
   nganDangMo[3]      ĐẦU VÀO: cửa Open/Close thực tế, cập nhật từ mọi sự kiện NGAN.
@@ -214,6 +295,15 @@ Servo:
 Nguồn và ngủ:
   coNguonAdapter     true = có adapter, false = đang chạy pin.
 
+Mạng:
+  loiCapWifi         Màn WIFI QR: lý do lỗi lần cấp gần nhất (LOI_WIFI_...).
+  capWifiTuQuanTri   Màn WIFI QR vào từ CẤU HÌNH (true) hay từ MÀN CHÍNH (false).
+                     batDauCapWifiTuFSM ghi, lúc manHinh vẫn là màn cũ.
+
+Web:
+  dangQuanTriWeb     true từ lúc đăng nhập web tới khi đăng xuất / hết giờ ở màn 14.
+                     Còn true trong lúc web mở ngăn (03, 04, 05).
+
 
 4. CÁC HÀM
 ----------
@@ -224,7 +314,8 @@ Bộ máy:
                          tạo taskFSM (ưu tiên 5).
   taskFSM()              chuyenMan(MAN_CHINH), rồi lặp: chờ sự kiện tối đa 100 ms,
                          có sự kiện thì gọi xuLySuKien();
-                         mỗi vòng gọi kiemTraThoiGian() và kiemTraDiNgu().
+                         mỗi vòng gọi kiemTraThoiGian(), kiemTraKhoaSauKhoiDong(),
+                         kiemTraDiNgu(), guiTrangThaiChoEspPhu().
   xuLySuKien(suKien)     Xử lý chung rồi duyệt bảng điều hướng theo mục 2.
   kiemTraThoiGian()      Đủ thời gian chờ của màn -> tạo SU_KIEN_HET_GIO.
   chuyenMan(manMoi)      Nơi duy nhất đổi màn: đặt lại mốc thời gian, gán manHinh,
@@ -236,6 +327,11 @@ Ngủ:
                          (IO0 SW, IO1 DT: mức thấp; IO4 adapter: mức cao), rồi deep sleep.
                          Không trả về.
 
+Cho web (gọi từ task web, chỉ đọc):
+  layThongTinWeb(&tt)    Chép ảnh chụp dữ liệu FSM vào ThongTinWeb (fsm.h).
+  kiemTraMaQuanTri(ma)   Mã 6 số đúng không: TOTP nếu đã tạo mã, không thì 000000.
+                         Màn NHẬP MÃ trên tủ cũng dùng hàm này.
+
 Bổ trợ:
   timNganLienKetVoiUID(UID)  Ngăn đang liên kết với UID; -1 nếu không có.
   timNganTrong()             Ngăn trống đầu tiên (UID toàn 0); -1 nếu tủ đầy.
@@ -244,6 +340,8 @@ Bổ trợ:
 Điều kiện (chỉ đọc):
   dieuKienLuonDung           Luôn đúng (nhánh "còn lại").
   dangChonNutTrai/Giua/Phai  nutDangChon == 0 / 1 / 2.
+  dangChonNutGiuaVaCoAdapter / dangChonNutPhaiVaCoAdapter
+                             Nút mở ngăn: đang chọn nút đó VÀ có adapter.
   laUIDDaLienKet             Thẻ vừa quét đã liên kết với một ngăn.
   conNganTrong               Tủ còn ngăn trống.
   laCuaNganDangThaoTacMo     Sự kiện NGAN là cửa ngăn k vừa mở (đọc sự kiện).
@@ -251,6 +349,13 @@ Bổ trợ:
   cuaNganDangThaoTacDangDong Cửa ngăn k đang đóng (đọc nganDangMo, không đọc sự kiện).
   laThongBaoCuaQuanTriVaCuaDong
                              Thông báo của quản trị VÀ cửa ngăn k đang đóng.
+  laCapWifiTuQuanTri         Màn WIFI QR vào từ CẤU HÌNH (capWifiTuQuanTri).
+  laCapWifiTuQuanTriVaChonNutTrai / laThongBaoMangTuQuanTri
+                             Như trên, kèm nút trái / thông báo đã kết nối Wi-Fi.
+  laWebMoNgan                lyDoMoNgan == LY_DO_WEB.
+  laWebMoNganVaChonNutTrai   Web mở ngăn VÀ đang chọn nút trái (Quay lại trên tủ).
+  laThongBaoCuaWebVaCuaDong  Web mở ngăn, thông báo đã khóa / hết giờ, VÀ cửa ngăn k đang đóng.
+  coAdapter                  Có nguồn adapter (mở ngăn từ web).
 
 Hành động:
   hanhDongKhongLamGi     Không làm gì.
@@ -271,3 +376,8 @@ Hành động:
                            MO_TAM   -> giữ nguyên chủ,              TB_MO_TAM
                            TRA_NGAN -> chủ ngăn k = UID toàn 0,     TB_DA_TRA
                          Nơi duy nhất đổi chủ ngăn theo thao tác người dùng.
+                         GUI_DO còn ghi thoiDiemLienKet[k]; WEB như QUAN_TRI (TB_QUAN_TRI_DA_KHOA).
+  batDauQuanTriWeb       dangQuanTriWeb = true.
+  ketThucQuanTriWeb      dangQuanTriWeb = false.
+  moKhoaNganChoWeb       k = soNgan - 1, lyDoMoNgan = WEB, mở khóa ngăn k.
+  thuHoiNganTuWeb        k = soNgan - 1, chủ ngăn k = UID toàn 0.

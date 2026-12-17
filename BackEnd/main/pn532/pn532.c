@@ -9,6 +9,7 @@
 #include "freertos/idf_additions.h"
 #include "freertos/projdefs.h"
 #include "su_kien.h"
+#include "log_web/log_web.h"
 #include <driver/gpio.h>
 #include "pn532.h"
 
@@ -91,7 +92,7 @@ void nguPN532 () {
 
     uint8_t phanHoi[10];        // byte trạng thái + frame phản hồi D5 17 Status
     guiLenh(POWER_DOWN, sizeof(POWER_DOWN), phanHoi, sizeof(phanHoi));
-    printf("PN532 da ngu\n");
+    inLog("PN532 da ngu\n");
 }
 
 void khoiTaoPN532 (QueueHandle_t handDoi) {
@@ -113,10 +114,10 @@ void khoiTaoPN532 (QueueHandle_t handDoi) {
     i2c_master_bus_add_device (busI2c, &cauHinhPN532, &pn532);
 
     while (i2c_master_probe(busI2c, DIA_CHI,-1) != ESP_OK) {
-        printf("Khong co ket noi đến PN532\n");
+        inLog("Khong co ket noi đến PN532\n");
         vTaskDelay(pdMS_TO_TICKS(1000));
     }
-    printf("Da co ket noi đến PN532\n");
+    inLog("Da co ket noi đến PN532\n");
 
     uint8_t phanHoi[10];        // byte trạng thái + frame phản hồi (D5 15 / D5 33, không có dữ liệu)
 

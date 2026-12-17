@@ -96,7 +96,7 @@ static uint32_t thoiDiemNhanCuoi = 0;
 static const char *const TEN_MAN[] = {
     "00 KHOI DONG", "01 MAN CHINH", "02 NGAN MOI", "03 CHO MO CUA", "04 CUA DANG MO",
     "05 THONG BAO", "06 THE DA DK", "07 NHAP MA", "08 QUAN TRI", "09 CHON NGAN", "10 QUAN LY NGAN",
-    "11 WIFI QR", "12 MA MOI QR", "13 MA MOI NHAP",
+    "11 WIFI QR", "12 MA MOI QR", "13 MA MOI NHAP", "14 WEB", "15 CAU HINH",
 };
 static const char *const TEN_THONG_BAO[] = {
     "TU DAY", "DA GUI", "MO TAM", "DA TRA", "HET GIO", "SAI MA", "QUAN TRI DA KHOA", "DA THU HOI",
@@ -154,9 +154,17 @@ void setup() {
 }
 
 // Có thao tác / sự kiện không: trạng thái mới KHÁC trạng thái cũ (xoay, nhấn, thẻ, cửa, nguồn...).
-// Bỏ qua soGiayConLai: số đếm ngược tự đổi mỗi giây, không phải do người dùng.
+// Bỏ qua các trường tự đổi, không phải do người dùng: đếm ngược, đồng hồ, trạng thái mạng, IP.
 static bool coThaoTac(TrangThaiHeThong cu, TrangThaiHeThong moi) {
     cu.soGiayConLai = moi.soGiayConLai = 0;
+    cu.gio = moi.gio = 0;
+    cu.phut = moi.phut = 0;
+    cu.ngay = moi.ngay = 0;
+    cu.thang = moi.thang = 0;
+    cu.nam = moi.nam = 0;
+    cu.trangThaiMang = moi.trangThaiMang = 0;
+    memset(cu.ip, 0, sizeof(cu.ip));
+    memset(moi.ip, 0, sizeof(moi.ip));
     return memcmp(&cu, &moi, sizeof(TrangThaiHeThong)) != 0;
 }
 

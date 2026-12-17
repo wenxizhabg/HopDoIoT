@@ -40,7 +40,8 @@ enum NutId : uint8_t {
     N_KHONG = 0,        // vị trí này không có nút
     N_QUAY_LAI, N_XAC_NHAN, N_QUAN_TRI,
     N_NHAN_NGAN, N_MO_TAM, N_TRA_NGAN,
-    N_QUAN_LY_NGAN, N_MA_MOI, N_MO_NGAN, N_THU_HOI, N_TIEP_TUC
+    N_QUAN_LY_NGAN, N_MA_MOI, N_MO_NGAN, N_THU_HOI, N_TIEP_TUC,
+    N_CAU_HINH, N_WIFI_MOI
 };
 
 struct NutChucNang {
@@ -57,10 +58,12 @@ static const NutChucNang NUT[] = {
     /* N_MO_TAM       */ {"\xEE\x9D\xBC", "Mở tạm"},            // door_open     U+E77C
     /* N_TRA_NGAN     */ {"\xEE\xAE\xBE", "Trả ngăn"},          // output        U+EBBE
     /* N_QUAN_LY_NGAN */ {"\xEE\xA6\xB0", "Quản lý ngăn"},      // grid_view     U+E9B0
-    /* N_MA_MOI       */ {"\xEF\x81\x82", "Mã mới"},            // password      U+F042
+    /* N_MA_MOI       */ {"\xEF\x81\x82", "Mã PIN mới"},        // password      U+F042
     /* N_MO_NGAN      */ {"\xEE\xA2\x98", "Mở ngăn"},           // lock_open     U+E898
     /* N_THU_HOI      */ {"\xEE\xBD\xA6", "Thu hồi"},           // person_remove U+EF66
     /* N_TIEP_TUC     */ {"\xEE\x99\xA8", "Tiếp tục"},          // check         U+E668
+    /* N_CAU_HINH     */ {"\xEE\xA2\xB8", "Cấu hình"},          // settings      U+E8B8
+    /* N_WIFI_MOI     */ {"\xEE\x98\xBE", "Wi-Fi mới"},         // wifi          U+E63E
 };
 
 // ===========================================================================
@@ -106,12 +109,14 @@ static const ThongTinMan MAN[SO_MAN_HINH] = {
     /* 05 THONG_BAO   */ {{N_KHONG,    N_KHONG,        N_KHONG},    0, NULL, 0,          true},
     /* 06 THE_DA_DK   */ {{N_QUAY_LAI, N_MO_TAM,       N_TRA_NGAN}, 0, CT(CT_BA_NUT),    true},
     /* 07 NHAP_MA     */ {{N_QUAY_LAI, N_KHONG,        N_XAC_NHAN}, 0, CT(CT_NHAP_MA),   false},
-    /* 08 QUAN_TRI    */ {{N_QUAY_LAI, N_QUAN_LY_NGAN, N_MA_MOI},   0, CT(CT_BA_NUT),    false},
+    /* 08 QUAN_TRI    */ {{N_QUAY_LAI, N_QUAN_LY_NGAN, N_CAU_HINH}, 0, CT(CT_BA_NUT),    false},
     /* 09 CHON_NGAN   */ {{N_QUAY_LAI, N_KHONG,        N_KHONG},    0, CT(CT_CHON_NGAN), false},
     /* 10 QUAN_LY_NGAN*/ {{N_QUAY_LAI, N_MO_NGAN,      N_THU_HOI},  0, CT(CT_BA_NUT),    true},
     /* 11 WIFI_QR     */ {{N_QUAY_LAI, N_KHONG,        N_KHONG},    0, CT(CT_TRAI),      false},
     /* 12 MA_MOI_QR   */ {{N_QUAY_LAI, N_TIEP_TUC,     N_KHONG},    0, CT(CT_TRAI_GIUA), false},
     /* 13 MA_MOI_NHAP */ {{N_QUAY_LAI, N_KHONG,        N_XAC_NHAN}, 0, CT(CT_NHAP_MA),   false},
+    /* 14 WEB         */ {{N_KHONG,    N_KHONG,        N_KHONG},    0, NULL, 0,          false},
+    /* 15 CAU_HINH    */ {{N_QUAY_LAI, N_MA_MOI,       N_WIFI_MOI}, 0, CT(CT_BA_NUT),    false},
 };
 
 // ===========================================================================
@@ -280,11 +285,13 @@ static void soanChu(const TrangThaiHeThong &tt, char *td, char *mt, size_t n) { 
         snprintf(td, n, "Đang khởi động");          snprintf(mt, n, "Vui lòng chờ"); break;
     case MAN_CHINH:
         snprintf(td, n, "Tủ gửi đồ");
-        snprintf(mt, n, "%s", tt.coNguonAdapter ? "Vui lòng chạm thẻ để bắt đầu" : "Đang mất điện · Tạm ngưng mở ngăn");
+        snprintf(mt, n, "%s", tt.coNguonAdapter ? "Vui lòng chạm thẻ để bắt đầu" : "Đang mất điện\nTạm ngưng mở ngăn");
         break;
     case MAN_NGAN_MOI:
         snprintf(td, n, "Thẻ chưa đăng ký");
-        snprintf(mt, n, "Vui lòng nhận ngăn %u trong %u giây", k, tt.soGiayConLai); break;
+        if (tt.coNguonAdapter) snprintf(mt, n, "Vui lòng nhận ngăn %u trong %u giây", k, tt.soGiayConLai);
+        else                   snprintf(mt, n, "Đang mất điện\nChưa nhận ngăn được");      // chạy pin: nút mở ngăn bị tắt
+        break;
     case MAN_CHO_MO_CUA:
         snprintf(td, n, "Ngăn %u đã mở khóa", k);
         snprintf(mt, n, "Vui lòng mở cửa trong %u giây", tt.soGiayConLai); break;
@@ -294,15 +301,25 @@ static void soanChu(const TrangThaiHeThong &tt, char *td, char *mt, size_t n) { 
         soanChuThongBao(tt, k, td, mt, n); break;
     case MAN_THE_DA_DK:
         snprintf(td, n, "Ngăn %u", k);
-        snprintf(mt, n, "Mở tạm: giữ ngăn · Trả ngăn: kết thúc sử dụng"); break;
+        if (tt.coNguonAdapter) snprintf(mt, n, "Mở tạm: giữ ngăn\nTrả ngăn: kết thúc sử dụng");
+        else                   snprintf(mt, n, "Đang mất điện\nTạm ngưng mở ngăn");
+        break;
     case MAN_NHAP_MA:
         snprintf(td, n, "Nhập mã quản trị");        break;      // mô tả = 6 ô mã
     case MAN_MA_MOI_QR:                             // màn QR không có tiêu đề, chỉ có hướng dẫn
-        snprintf(mt, n, "Quét bằng ứng dụng xác thực, sau đó nhập mã · Còn %u giây", tt.soGiayConLai); break;
+        snprintf(mt, n, "Quét bằng ứng dụng xác thực, sau đó nhập mã\nCòn %u giây", tt.soGiayConLai); break;
     case MAN_MA_MOI_NHAP:
         snprintf(td, n, "Xác nhận mã mới");         break;      // mô tả = 6 ô mã
-    case MAN_QUAN_TRI:
-        snprintf(td, n, "Quản trị");                snprintf(mt, n, "Quản lý ngăn · Tạo mã quản trị mới"); break;
+    case MAN_QUAN_TRI:                              // có IP: hiện địa chỉ trang web quản trị
+        snprintf(td, n, "Quản trị");
+        if (tt.ip[0]) snprintf(mt, n, "Quản trị qua web:\n%u.%u.%u.%u/quantri", tt.ip[0], tt.ip[1], tt.ip[2], tt.ip[3]);
+        else          snprintf(mt, n, "Quản lý ngăn\nCấu hình mã PIN, Wi-Fi");
+        break;
+    case MAN_CAU_HINH:
+        snprintf(td, n, "Cấu hình");                snprintf(mt, n, "Đổi mã PIN quản trị\nĐổi Wi-Fi của tủ"); break;
+    case MAN_WEB:
+        snprintf(td, n, "Đang quản trị qua web");
+        snprintf(mt, n, "Tủ tạm ngưng sử dụng\nTự thoát sau %u giây", tt.soGiayConLai); break;
     case MAN_CHON_NGAN:
         snprintf(td, n, "Chọn ngăn");               snprintf(mt, n, "Xoay để chọn ngăn cần quản lý"); break;
     case MAN_QUAN_LY_NGAN: {
@@ -314,7 +331,7 @@ static void soanChu(const TrangThaiHeThong &tt, char *td, char *mt, size_t n) { 
         const char *loi = tt.loiCapWifi == 1 ? "Sai mật khẩu, hãy gửi lại"
                         : tt.loiCapWifi == 2 ? "Không thấy mạng, hãy gửi lại"
                         : "Quét bằng ứng dụng ESP BLE Provisioning";
-        snprintf(mt, n, "%s · Còn %u giây", loi, tt.soGiayConLai);
+        snprintf(mt, n, "%s\nCòn %u giây", loi, tt.soGiayConLai);
         break;
     }
 
@@ -416,8 +433,9 @@ static void veThanhTrangThai(const TrangThaiHeThong &tt) {
     const void *anhWifi[3] = {&img_sb_wifi_off, &img_sb_wifi_question, &img_sb_wifi};
     datAnh(objects.img_wifi, anhWifi[tt.trangThaiMang < 3 ? tt.trangThaiMang : 0]);
 
-    char gio[8] = "--:--";
-    if (tt.gio != 0xFF) snprintf(gio, sizeof gio, "%02u:%02u", tt.gio, tt.phut);
+    char gio[24] = "--:--";
+    if (tt.gio != 0xFF) snprintf(gio, sizeof gio, "%02u:%02u  %02u/%02u/%u",
+                                 tt.gio, tt.phut, tt.ngay, tt.thang, 2000u + tt.nam);
     datChu(objects.lbl_datetime, gio);
 }
 

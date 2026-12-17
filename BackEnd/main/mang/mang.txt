@@ -38,23 +38,27 @@ Hỏi giờ mỗi 1 phút; quá 1 phút (+10 s dư) không lấy được giờ 
 
 3. CẤP WI-FI QUA BLE
 --------------------
-Cách dùng component, đúng 4 hàm:
+Cách dùng component, đúng 5 hàm:
   network_prov_mgr_init(cauHinh)                      chọn BLE
+  network_prov_mgr_disable_auto_stop(1000)            không tự dừng, chỉ FSM ra lệnh tắt
   network_prov_mgr_start_provisioning(SECURITY_1, maPop, tenBLE, NULL)   bắt đầu
   network_prov_mgr_reset_wifi_sm_state_on_failure()   sau khi lỗi, cho gửi lại
   network_prov_mgr_deinit()                           tắt BLE
 
-Và 3 sự kiện (NETWORK_PROV_EVENT):
+Và 2 sự kiện (NETWORK_PROV_EVENT):
   CRED_FAIL      không vào được -> báo FSM, cho gửi lại.
-  CRED_SUCCESS   vào được, có IP -> báo FSM.
-  END            component tự dừng sau khi thành công -> deinit.
+  CRED_SUCCESS   vào được, có IP -> báo FSM. BLE tắt khi rời thông báo "Đã kết nối Wi-Fi" (3 s, app kịp đọc kết quả).
 
 Chuỗi QR (app Espressif đọc được):
   {"ver":"v1","name":"PROV_xxxxxx","pop":"<mã ngẫu nhiên>","transport":"ble"}
 
 Hai chỗ cần nhớ:
   - scheme_event_handler = NONE: giữ bộ nhớ Bluetooth, để lần sau còn cấp lại được.
+  - wifi_conn_attempts = 3: thử kết nối 3 lần mới báo CRED_FAIL. Để 0 (mặc định) thì chỉ cần
+    1 lần quá giờ bắt tay là báo sai mật khẩu; lần đầu hay bị vì BLE dùng chung ăng-ten với Wi-Fi.
   - init / start / deinit chậm (~1 s) nên chạy trong taskCapWifi; FSM chỉ gửi lệnh.
+  - Không để component tự dừng: nó tự dừng sau 30 s, lúc đó FSM có thể đã vào lại màn WIFI QR
+    (BLE cũ còn chạy với mã pop cũ -> điện thoại báo Key mismatch, rồi BLE tắt giữa chừng).
 
 Luồng màn hình (chi tiết ở fsm.txt):
   Quản trị (khi không phải MANG_DU) -> 11 WIFI QR -> THÔNG BÁO "Đã kết nối Wi-Fi"

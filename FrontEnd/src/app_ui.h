@@ -24,6 +24,7 @@ enum ManHinh : uint8_t {
     MAN_CUA_DANG_MO,    MAN_THONG_BAO,  MAN_THE_DA_DK,
     MAN_NHAP_MA,        MAN_QUAN_TRI,   MAN_CHON_NGAN,  MAN_QUAN_LY_NGAN,
     MAN_WIFI_QR,        MAN_MA_MOI_QR,  MAN_MA_MOI_NHAP,
+    MAN_WEB,            MAN_CAU_HINH,
     SO_MAN_HINH
 };
 

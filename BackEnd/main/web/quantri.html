@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tủ đồ - Quản trị</title>
+<style>
+  /* Màu, cỡ theo EEZ (FrontEnd/src/ui/screens.c) */
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: #d3d1c7; color: #5f5e5a; padding: 16px;
+         font-family: Montserrat, system-ui, sans-serif; display: flex; align-items: center; justify-content: center; }
+  .man { width: 100%; max-width: 440px; background: #f4f4f2; border-radius: 10px; overflow: hidden;
+         box-shadow: 0 6px 24px rgba(4, 52, 44, .2); }
+  .thanh { background: #04342c; color: #e1f5ee; height: 34px; font-size: 15px; font-variant-numeric: tabular-nums;
+           display: flex; align-items: center; justify-content: center; }
+  .than { padding: 24px 20px 20px; text-align: center; }
+  h1 { color: #085041; font-size: 26px; font-weight: 500; margin: 0 0 6px; }
+  .mo-ta { font-size: 17px; line-height: 1.35; margin: 0 0 20px; min-height: 23px; white-space: pre-line; }
+  .mo-ta.loi { color: #c0392b; }
+  .goi-y { color: #1d9e75; font-size: 17px; margin: 16px 0 0; text-align: left; }
+  svg { width: 30px; height: 30px; fill: currentColor; display: block; }
+
+  /* 6 ô mã: ô đang gõ màu cam như ô đang sửa trên tủ */
+  .o-ma { display: flex; justify-content: center; gap: 8px; margin-bottom: 24px; }
+  .o-ma input { width: 42px; height: 52px; text-align: center; font-size: 24px; color: #2c2c2a; background: #fff;
+                border: 2px solid #b4b2a9; border-radius: 4px; outline: none; caret-color: transparent; }
+  .o-ma input:focus { background: #fac775; border-color: #ef9f27; color: #412402; }
+
+  /* Nút 1 icon như hàng nút trên tủ */
+  .hang-nut { display: flex; justify-content: space-between; }
+  button { height: 52px; width: 90px; border-radius: 8px; cursor: pointer; display: inline-flex;
+           align-items: center; justify-content: center; background: #fff; color: #444441; border: 2px solid #b4b2a9; }
+  button:hover:not(:disabled) { background: #1d9e75; border-color: #1d9e75; color: #fff; }
+  button:disabled { background: #efede6; border-color: #d3d1c7; color: #b4b2a9; cursor: default; }
+
+  /* Thẻ ngăn: ô màu giống cột ngăn trên tủ (xám trống, hồng có chủ, xanh đang thao tác) */
+  .ngan { display: flex; gap: 12px; align-items: center; background: #fff; border: 1px solid #e3e1da;
+          border-radius: 10px; padding: 10px; margin-bottom: 10px; text-align: left; }
+  .o-ngan { display: flex; align-items: center; gap: 2px; padding: 6px 8px; border-radius: 8px; min-width: 88px;
+            justify-content: center; font-size: 22px; font-weight: 500; background: #d3d1c7; color: #2c2c2a; }
+  .o-ngan svg { width: 24px; height: 24px; }
+  .o-ngan.co-chu { background: #f7c1c1; color: #791f1f; }
+  .o-ngan.dang-thao-tac { background: #9fe1cb; color: #085041; }
+  .chu { flex: 1; min-width: 0; font-size: 14px; }
+  .ten { color: #085041; font-size: 18px; font-weight: 500; }
+  .the { white-space: pre-line; }
+  .ngan button { height: 44px; width: 48px; }
+  .ngan button svg { width: 24px; height: 24px; }
+</style>
+</head>
+<body>
+<div class="man">
+  <div class="thanh" id="gio">--:--</div>
+
+  <!-- giống màn NHẬP MÃ trên tủ: [ô1..ô6] [Xác nhận] -->
+  <div class="than" id="manDangNhap">
+    <h1>Nhập mã quản trị</h1>
+    <p class="mo-ta" id="moTaDangNhap"></p>
+    <div class="o-ma" id="oMa"></div>
+    <div class="hang-nut"><span></span><button id="nutXacNhan"></button></div>
+    <p class="goi-y">› Xác nhận</p>
+  </div>
+
+  <!-- giống màn QUẢN LÝ NGĂN trên tủ, gộp cả 3 ngăn: mỗi ngăn [Mở ngăn] [Thu hồi] -->
+  <div class="than" id="manQuanTri" hidden>
+    <h1>Quản lý ngăn</h1>
+    <p class="mo-ta" id="moTaQuanTri"></p>
+    <div id="dsNgan"></div>
+    <div class="hang-nut"><button id="nutQuayLai"></button></div>
+    <p class="goi-y" id="goiYQuayLai"></p>
+  </div>
+</div>
+
+<script>
+// Icon Material Symbols Rounded (cùng bộ với icon trên tủ), dạng SVG nên nét ở mọi cỡ
+const ICON = {
+  quayLai: 'm313-440 196 196q12 12 11.5 28T508-188q-12 11-28 11.5T452-188L188-452q-6-6-8.5-13t-2.5-15q0-8 2.5-15t8.5-13l264-264q11-11 27.5-11t28.5 11q12 12 12 28.5T508-715L313-520h447q17 0 28.5 11.5T800-480q0 17-11.5 28.5T760-440H313Z',
+  xacNhan: 'm382-354 339-339q12-12 28-12t28 12q12 12 12 28.5T777-636L410-268q-12 12-28 12t-28-12L182-440q-12-12-11.5-28.5T183-497q12-12 28.5-12t28.5 12l142 143Z',
+  moNgan:  'M240-80q-33 0-56.5-23.5T160-160v-400q0-33 23.5-56.5T240-640h360v-80q0-50-35-85t-85-35q-42 0-73.5 25.5T364-751q-4 14-16.5 22.5T320-720q-17 0-28.5-11t-8.5-26q11-68 66.5-115.5T480-920q83 0 141.5 58.5T680-720v80h40q33 0 56.5 23.5T800-560v400q0 33-23.5 56.5T720-80H240Zm240-200q33 0 56.5-23.5T560-360q0-33-23.5-56.5T480-440q-33 0-56.5 23.5T400-360q0 33 23.5 56.5T480-280Z',
+  thuHoi:  'M680-600h160q17 0 28.5 11.5T880-560q0 17-11.5 28.5T840-520H680q-17 0-28.5-11.5T640-560q0-17 11.5-28.5T680-600ZM360-480q-66 0-113-47t-47-113q0-66 47-113t113-47q66 0 113 47t47 113q0 66-47 113t-113 47ZM40-240v-32q0-34 17.5-62.5T104-378q62-31 126-46.5T360-440q66 0 130 15.5T616-378q29 15 46.5 43.5T680-272v32q0 33-23.5 56.5T600-160H120q-33 0-56.5-23.5T40-240Z',
+  cua:     'M160-160q-33 0-56.5-23.5T80-240v-480q0-33 23.5-56.5T160-800h207q16 0 30.5 6t25.5 17l57 57h320q33 0 56.5 23.5T880-640v400q0 33-23.5 56.5T800-160H160Z',
+  cuaMo:   'M160-160q-33 0-56.5-23.5T80-240v-480q0-33 23.5-56.5T160-800h207q16 0 30.5 6t25.5 17l57 57h360q17 0 28.5 11.5T880-680q0 17-11.5 28.5T840-640H314q-62 0-108 39t-46 99v262l79-263q8-26 29.5-41.5T316-560h516q41 0 64.5 32.5T909-457l-72 240q-8 26-29.5 41.5T760-160H160Z',
+  khoa:    'M240-80q-33 0-56.5-23.5T160-160v-400q0-33 23.5-56.5T240-640h40v-80q0-83 58.5-141.5T480-920q83 0 141.5 58.5T680-720v80h40q33 0 56.5 23.5T800-560v400q0 33-23.5 56.5T720-80H240Zm240-200q33 0 56.5-23.5T560-360q0-33-23.5-56.5T480-440q-33 0-56.5 23.5T400-360q0 33 23.5 56.5T480-280ZM360-640h240v-80q0-50-35-85t-85-35q-50 0-85 35t-35 85v80Z',
+  moKhoa:  'M480-280q33 0 56.5-23.5T560-360q0-33-23.5-56.5T480-440q-33 0-56.5 23.5T400-360q0 33 23.5 56.5T480-280ZM240-80q-33 0-56.5-23.5T160-160v-400q0-33 23.5-56.5T240-640h280v-80q0-83 58.5-141.5T720-920q75 0 130.5 48.5T917-752q2 13-9 22.5t-28 9.5q-17 0-28-7t-16-23q-11-38-42.5-64T720-840q-50 0-85 35t-35 85v80h120q33 0 56.5 23.5T800-560v400q0 33-23.5 56.5T720-80H240Z',
+};
+const svg = ten => '<svg viewBox="0 -960 960 960"><path d="' + ICON[ten] + '"/></svg>';
+
+// Số màn tủ, khớp enum ManHinh trong fsm.c
+const MAN_CHO_MO_CUA = 3, MAN_CUA_DANG_MO = 4, MAN_THONG_BAO = 5, MAN_WEB = 14;
+
+let d = { ngan: [] };                   // trạng thái tủ gửi về lần gần nhất
+let gioMoc = 0;                         // lúc nhận d (để đồng hồ chạy giữa 2 lần hỏi)
+let bao = '', baoLoi = false, baoDen = 0;   // kết quả lệnh vừa bấm, hiện 3 s
+
+// Hỏi / ra lệnh cho tủ. Tủ trả về trạng thái mới -> vẽ lại ngay. Lỗi thì tủ trả về chữ để hiện.
+async function goi(lenh, than) {
+  try {
+    const r = await fetch('/quantri/' + lenh, than === undefined ? {} : { method: 'POST', body: than });
+    if (!r.ok) { hienBao(await r.text(), true); return false; }
+    const moi = await r.json();
+    if (d.dangNhap && !moi.dangNhap) hienBao('Đã đăng xuất', false);
+    d = moi; gioMoc = Date.now(); ve();
+    return true;
+  } catch (e) { hienBao('Mất liên lạc với tủ', true); return false; }
+}
+
+function hienBao(chu, loi) { bao = chu; baoLoi = loi; baoDen = Date.now() + 3000; ve(); }
+
+function datMoTa(el, chu, loi) {
+  if (Date.now() < baoDen) { chu = bao; loi = baoLoi; }
+  el.textContent = chu; el.classList.toggle('loi', loi);
+}
+
+// ---- 6 ô mã: gõ số tự sang ô sau, Backspace lùi lại, dán 6 số điền cả dãy, Enter xác nhận ----
+const o = [];
+for (let i = 0; i < 6; i++) {
+  const e = document.createElement('input');
+  e.type = 'password'; e.inputMode = 'numeric'; e.maxLength = 1; e.autocomplete = 'off';
+  e.oninput = () => { e.value = e.value.replace(/\D/g, ''); if (e.value && i < 5) o[i + 1].focus(); };
+  e.onkeydown = ev => {
+    if (ev.key === 'Backspace' && !e.value && i > 0) o[i - 1].focus();
+    if (ev.key === 'Enter') dangNhap();
+  };
+  e.onpaste = ev => {
+    const so = ev.clipboardData.getData('text').replace(/\D/g, '');
+    if (so.length === 6) { ev.preventDefault(); o.forEach((x, k) => x.value = so[k]); o[5].focus(); }
+  };
+  oMa.appendChild(e); o.push(e);
+}
+
+async function dangNhap() {
+  const ma = o.map(e => e.value).join('');
+  o.forEach(e => e.value = ''); o[0].focus();
+  await goi('dang-nhap', ma);
+}
+nutXacNhan.innerHTML = svg('xacNhan');
+nutXacNhan.onclick = dangNhap;
+nutQuayLai.innerHTML = svg('quayLai');
+nutQuayLai.onclick = () => goi('quay-lai', '');
+
+// ---- 3 thẻ ngăn: tạo 1 lần, mỗi lần chỉ đổi chữ / màu (không tạo lại -> không mất cú bấm) ----
+const the = [];
+for (let i = 0; i < 3; i++) {
+  const e = document.createElement('div');
+  e.className = 'ngan';
+  e.innerHTML = '<div class="o-ngan">' + (i + 1) + '<span></span><span></span></div>' +
+    '<div class="chu"><div class="ten">Ngăn ' + (i + 1) + '</div><div class="the"></div><div class="tt"></div></div>' +
+    '<button title="Mở ngăn">' + svg('moNgan') + '</button><button title="Thu hồi">' + svg('thuHoi') + '</button>';
+  const [nutMo, nutThuHoi] = e.querySelectorAll('button');
+  nutMo.onclick = () => goi('mo-ngan', '' + (i + 1));
+  nutThuHoi.onclick = async () => { if (await goi('thu-hoi', '' + (i + 1))) hienBao('Đã thu hồi ngăn ' + (i + 1), false); };
+  dsNgan.appendChild(e);
+  the.push({ o: e.querySelector('.o-ngan'), anh: e.querySelectorAll('.o-ngan span'), the: e.querySelector('.the'),
+             tt: e.querySelector('.tt'), nutMo, nutThuHoi, cuaMo: null, khoa: null });
+}
+
+// "HH:MM dd/mm" (coNam: thêm năm)
+function gioViet(giay, coNam) {
+  const t = { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', hour12: false };
+  const ngay = { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit' };
+  if (coNam) ngay.year = 'numeric';
+  const x = new Date(giay * 1000);
+  return x.toLocaleTimeString('vi-VN', t) + '  ' + x.toLocaleDateString('vi-VN', ngay).replaceAll('-', '/');
+}
+
+// ---- Vẽ theo d ----
+function ve() {
+  gio.textContent = d.gio ? gioViet(d.gio + (Date.now() - gioMoc) / 1000, true) : '--:--';
+
+  manDangNhap.hidden = !!d.dangNhap;
+  manQuanTri.hidden = !d.dangNhap;
+  if (!d.dangNhap) {
+    datMoTa(moTaDangNhap, d.ranh ? 'Nhập mã 6 số trên ứng dụng xác thực' : 'Tủ đang có người dùng, thử lại sau', !d.ranh);
+    return;
+  }
+
+  // Dòng mô tả + nút Quay lại: theo màn tủ đang hiện (giống chữ và nút trên màn tủ)
+  const k = d.k + 1, choLenh = d.man === MAN_WEB;
+  let chu = 'Tự đăng xuất sau ' + d.conGiay + ' giây không thao tác', loi = false, quayLai = 'Đăng xuất';
+  if (d.man === MAN_CHO_MO_CUA)       { chu = 'Ngăn ' + k + ' đã mở khóa\nMở cửa trong ' + d.conGiay + ' giây'; quayLai = 'Hủy, khóa lại ngăn ' + k; }
+  else if (d.man === MAN_CUA_DANG_MO) { chu = 'Cửa ngăn ' + k + ' đang mở\nĐóng cửa để khóa lại'; quayLai = ''; }
+  else if (d.man === MAN_THONG_BAO)   { chu = 'Đã khóa ngăn ' + k; quayLai = ''; }
+  else if (!d.coAdapter)              { chu = 'Đang mất điện\nTạm ngưng mở ngăn'; loi = true; }
+  datMoTa(moTaQuanTri, chu, loi);
+  nutQuayLai.disabled = !quayLai;
+  goiYQuayLai.textContent = quayLai ? '› ' + quayLai : '› Chờ cửa đóng';
+
+  d.ngan.forEach((n, i) => {
+    const t = the[i];
+    t.o.className = 'o-ngan' + (!choLenh && d.k === i ? ' dang-thao-tac' : n.uid ? ' co-chu' : '');
+    if (t.cuaMo !== n.cuaMo) { t.cuaMo = n.cuaMo; t.anh[0].innerHTML = svg(n.cuaMo ? 'cuaMo' : 'cua'); }
+    if (t.khoa !== n.khoa)   { t.khoa = n.khoa;   t.anh[1].innerHTML = svg(n.khoa ? 'khoa' : 'moKhoa'); }
+    t.the.textContent = n.uid ? 'Thẻ ' + n.uid + '\nNhận lúc ' + (n.lienKet > 1700000000 ? gioViet(n.lienKet) : 'không rõ') : 'Đang trống';
+    t.tt.textContent = (n.cuaMo ? 'Cửa mở' : 'Cửa đóng') + ', ' + (n.khoa ? 'đã khóa' : 'đã mở khóa');
+    t.nutMo.disabled = !(choLenh && d.coAdapter);
+    t.nutThuHoi.disabled = !(choLenh && n.uid);
+  });
+}
+
+// Hỏi tủ mỗi 0,5 s: tủ tự đăng xuất / cửa đóng mở / người khác dùng tủ đều hiện ngay
+goi('trang-thai');
+setInterval(() => goi('trang-thai'), 500);
+</script>
+</body>
+</html>

@@ -19,7 +19,7 @@ extern "C" {
 // Chép nguyên từ BackEnd/main/states_transfer.h: hai bên PHẢI giống hệt từng trường
 // (gửi nguyên struct qua UART, hai đầu cùng là ESP32-C3 nên bố cục byte giống nhau).
 typedef struct {
-    uint8_t manHinh;                // ManHinh 0..13 (theo luong_giao_dien.txt)
+    uint8_t manHinh;                // ManHinh 0..15 (theo luong_giao_dien.txt)
     uint8_t thongBao;               // trường hợp của màn 05 THÔNG BÁO
     uint8_t nganDangThaoTac;        // k: 0..2
     uint8_t nutDangChon;            // vị trí con trỏ trên màn
@@ -32,7 +32,9 @@ typedef struct {
     bool    dangSuaO;               // màn 07: true = ô ở con trỏ đang sửa (hiện số thật)
     uint8_t trangThaiMang;          // 0 = mất Wi-Fi, 1 = có Wi-Fi chưa có giờ, 2 = đủ (Wi-Fi + giờ)
     uint8_t gio, phut;              // giờ hiện tại (UTC+7); gio = 0xFF: chưa từng có giờ
+    uint8_t ngay, thang, nam;       // ngày hiện tại, nam = năm - 2000 (chỉ đúng khi gio != 0xFF)
     uint8_t loiCapWifi;             // màn WIFI QR: 0 = chưa lỗi, 1 = sai mật khẩu, 2 = không thấy mạng
+    uint8_t ip[4];                  // IP của tủ a.b.c.d (màn Quản trị hiện địa chỉ web), toàn 0 = chưa có
 } TrangThaiHeThong;
 
 size_t cobsGiaiMa(const uint8_t *dauVao, size_t doDai, uint8_t *dauRa);
