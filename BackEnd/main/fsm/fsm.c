@@ -6,6 +6,7 @@
 #include "states_transfer.h"
 #include "pn532/pn532.h"
 #include "mang/mang.h"
+#include "totp/totp.h"
 #include "esp_attr.h"
 #include "esp_sleep.h"
 #include <stdint.h>
@@ -17,9 +18,14 @@
 // 1. HẰNG SỐ
 // =====================================================================
 #define SO_NGAN     3
-#define SO_MAN_HINH 12
+#define SO_MAN_HINH 14
 #define MUC_CUA_MO  0       // mức công tắc khi cửa MỞ: đóng = 1, mở = 0
-#define THOI_GIAN_CHO_NGU   30000   // ms: thời gian timeout để chuyển vào deep sleep
+// Thời gian chờ (ms), chia theo việc người dùng đang làm:
+#define TG_THONG_BAO        3000    // đọc thông báo
+#define TG_CHON             15000   // chọn nút / mở cửa sau khi mở khóa
+#define TG_NHAP_MA          30000   // nhập 6 số
+#define TG_QUET_QR          180000  // lấy điện thoại, mở app, quét QR
+#define THOI_GIAN_CHO_NGU   30000   // chạy pin, đứng yên ở MÀN CHÍNH chừng này thì deep sleep
 #define THOI_GIAN_KHOA_SAU_DONG 3000    // ms: ngăn mở lúc khởi động, cửa đóng yên đủ lâu thì tự khóa
 #define VI_TRI_XAC_NHAN 7       // màn NHẬP MÃ: con trỏ 0 = Quay lại, 1..6 = ô mã, 7 = Xác nhận
 
@@ -31,7 +37,7 @@ typedef enum {
     MAN_KHOI_DONG,          MAN_CHINH,      MAN_NGAN_MOI,   MAN_CHO_MO_CUA,
     MAN_CUA_DANG_MO,        MAN_THONG_BAO,  MAN_THE_DA_DK,
     MAN_NHAP_MA,            MAN_QUAN_TRI,   MAN_CHON_NGAN,  MAN_QUAN_LY_NGAN,
-    MAN_WIFI_QR,
+    MAN_WIFI_QR,            MAN_MA_MOI_QR,  MAN_MA_MOI_NHAP,
 } ManHinh;
 
 // Trường hợp hiển thị ở màn THÔNG BÁO
@@ -45,6 +51,7 @@ typedef enum {
     TB_QUAN_TRI_DA_KHOA,    // quản trị mở ngăn xong, đã khóa lại
     TB_DA_THU_HOI,          // quản trị thu hồi ngăn
     TB_DA_KET_NOI_WIFI,     // cấp Wi-Fi xong (giờ SNTP tự lấy sau, icon wifi báo)
+    TB_DA_LUU_MA,           // đã lưu mã quản trị mới (TOTP)
 } ThongBao;
 
 // Lý do ngăn được mở khóa (vào màn CHỜ MỞ CỬA)
@@ -63,13 +70,16 @@ static const uint8_t soNutCuaMan [SO_MAN_HINH] = {
     [MAN_NHAP_MA] = 8,          // [Quay lại] [ô1..ô6] [Xác nhận]
     [MAN_QUAN_TRI] = 3, [MAN_CHON_NGAN] = 4, [MAN_QUAN_LY_NGAN] = 3,     // CHỌN NGĂN: [Quay lại] [ô ngăn 1..3]
     [MAN_WIFI_QR] = 1,          // [Quay lại]
+    [MAN_MA_MOI_QR] = 2,        // [Quay lại] [Tiếp tục]
+    [MAN_MA_MOI_NHAP] = 8,      // [Quay lại] [ô1..ô6] [Xác nhận]
 };
 
 static const uint32_t thoiGianChoCuaMan [SO_MAN_HINH] = {
-    [MAN_NGAN_MOI] = 15000, [MAN_CHO_MO_CUA] = 10000,
-    [MAN_THONG_BAO] = 3000, [MAN_THE_DA_DK] = 10000,
-    [MAN_NHAP_MA] = 30000,  [MAN_QUAN_TRI] = 30000,     [MAN_CHON_NGAN] = 30000,   [MAN_QUAN_LY_NGAN] = 30000,
-    [MAN_WIFI_QR] = 180000,
+    [MAN_THONG_BAO] = TG_THONG_BAO,
+    [MAN_NGAN_MOI]  = TG_CHON,      [MAN_CHO_MO_CUA] = TG_CHON,     [MAN_THE_DA_DK] = TG_CHON,
+    [MAN_QUAN_TRI]  = TG_CHON,      [MAN_CHON_NGAN]  = TG_CHON,     [MAN_QUAN_LY_NGAN] = TG_CHON,
+    [MAN_NHAP_MA]   = TG_NHAP_MA,   [MAN_MA_MOI_NHAP] = TG_NHAP_MA,
+    [MAN_WIFI_QR]   = TG_QUET_QR,   [MAN_MA_MOI_QR]  = TG_QUET_QR,
 };
 
 // =====================================================================
@@ -96,12 +106,15 @@ static bool nganDangMo [SO_NGAN];                  // ĐẦU VÀO: cửa Open/Cl
 
 // Nguồn và ngủ
 static bool coNguonAdapter;                        // true = có adapter, false = đang chạy pin
-static TickType_t thoiDiemSuKienMoiNhatXuatHien;             // lúc nhận sự kiện mới nhất từ hàng đợi
 
 // Quản trị
-static const uint8_t MA_QUAN_TRI [SO_O_MA] = {0, 0, 0, 0, 0, 0};   // mã quản trị mặc định
+static const uint8_t MA_QUAN_TRI [SO_O_MA] = {0, 0, 0, 0, 0, 0};   // mã quản trị khi chưa tạo mã TOTP
+static RTC_DATA_ATTR uint8_t secretQuanTri [DO_DAI_SECRET];         // khóa TOTP đã lưu (giữ qua deep sleep)
+static RTC_DATA_ATTR bool coSecretQuanTri;                          // false: chưa tạo -> mã là 000000
+static uint8_t secretMoi [DO_DAI_SECRET];          // khóa đang tạo ở màn MÃ MỚI, chưa lưu
+static char chuoiQRMaMoi [96];                     // otpauth://... của secretMoi
 static uint8_t maDangNhap [SO_O_MA];               // 6 số đang nhập ở màn NHẬP MÃ
-static bool dangSuaO;                              // màn NHẬP MÃ: true = xoay đổi số của ô đang chọn
+static bool dangSuaO;                              // màn nhập mã: true = đang giữ nút ở một ô, xoay là đổi số
 
 // Mạng
 static uint8_t loiCapWifi;                         // màn WIFI QR: lý do lỗi lần cấp gần nhất (LOI_WIFI_...)
@@ -183,14 +196,21 @@ static bool cuaNganDangThaoTacDangDong (SuKien* suKien) {
 }
 
 // ---- Quản trị ----
-// [ĐIỀU KIỆN] Màn NHẬP MÃ: con trỏ ở Xác nhận và 6 số đang nhập đúng mã quản trị.
-static bool dangChonXacNhanVaMaDung (SuKien* suKien) {
-    return nutDangChon == VI_TRI_XAC_NHAN && memcmp(maDangNhap, MA_QUAN_TRI, SO_O_MA) == 0;
-}
-
-// [ĐIỀU KIỆN] Màn NHẬP MÃ: con trỏ ở Xác nhận và đã nhập đủ 6 ô (đặt sau lệnh mã đúng -> nghĩa là mã sai).
+// [ĐIỀU KIỆN] Màn nhập mã: con trỏ ở Xác nhận và đã nhập đủ 6 ô (đặt sau lệnh mã đúng -> nghĩa là mã sai).
 static bool dangChonXacNhanVaDaNhapDu (SuKien* suKien) {
     return nutDangChon == VI_TRI_XAC_NHAN && memchr(maDangNhap, O_CHUA_NHAP, SO_O_MA) == NULL;
+}
+
+// [ĐIỀU KIỆN] Màn NHẬP MÃ: nhập đủ và đúng mã quản trị (chưa tạo mã TOTP thì là 000000).
+static bool dangChonXacNhanVaMaDung (SuKien* suKien) {
+    if (!dangChonXacNhanVaDaNhapDu(suKien)) return false;
+    if (coSecretQuanTri) return kiemTraTOTP(secretQuanTri, maDangNhap);
+    return memcmp(maDangNhap, MA_QUAN_TRI, SO_O_MA) == 0;
+}
+
+// [ĐIỀU KIỆN] Màn XÁC NHẬN MÃ MỚI: nhập đủ và khớp mã app đang hiện cho khóa mới.
+static bool dangChonXacNhanVaMaMoiDung (SuKien* suKien) {
+    return dangChonXacNhanVaDaNhapDu(suKien) && kiemTraTOTP(secretMoi, maDangNhap);
 }
 
 // [ĐIỀU KIỆN] Màn NHẬP MÃ: con trỏ ở một trong 6 ô mã.
@@ -203,9 +223,19 @@ static bool dangChonONgan (SuKien* suKien) {
     return nutDangChon >= 1 && nutDangChon <= SO_NGAN;
 }
 
+// [ĐIỀU KIỆN] Quản trị đang mở ngăn (để Quay lại / hết giờ trở về màn QUẢN TRỊ).
+static bool laQuanTriMoNgan (SuKien* suKien) {
+    return lyDoMoNgan == LY_DO_QUAN_TRI;
+}
+
+static bool laQuanTriMoNganVaChonNutTrai (SuKien* suKien) {
+    return laQuanTriMoNgan(suKien) && dangChonNutTrai(suKien);
+}
+
 // [ĐIỀU KIỆN] Thông báo đang hiện là kết quả thao tác của quản trị (để quay về màn QUẢN TRỊ).
 static bool laThongBaoCuaQuanTri (SuKien* suKien) {
-    return thongBao == TB_QUAN_TRI_DA_KHOA || thongBao == TB_DA_THU_HOI;
+    return thongBao == TB_QUAN_TRI_DA_KHOA || thongBao == TB_DA_THU_HOI ||
+           (thongBao == TB_HET_GIO && laQuanTriMoNgan(suKien));
 }
 
 // [ĐIỀU KIỆN] Thông báo của quản trị và cửa ngăn đang thao tác đang đóng (khóa rồi về QUẢN TRỊ).
@@ -217,6 +247,11 @@ static bool laThongBaoCuaQuanTriVaCuaDong (SuKien* suKien) {
 // [ĐIỀU KIỆN] Có Wi-Fi và giờ SNTP còn mới -> Quản trị đi nhập mã; không thì đi cấp Wi-Fi.
 static bool laMangDu (SuKien* suKien) {
     return layTrangThaiMang() == MANG_DU;
+}
+
+// [ĐIỀU KIỆN] Thông báo đã lưu mã mới (quay về QUẢN TRỊ, không đụng ngăn).
+static bool laThongBaoMaMoi (SuKien* suKien) {
+    return thongBao == TB_DA_LUU_MA;
 }
 
 // [ĐIỀU KIỆN] Thông báo đang hiện là kết quả cấp Wi-Fi (không dính tới ngăn nào).
@@ -311,11 +346,11 @@ static void batDauNhapMa (SuKien* suKien) {
     dangSuaO = false;
 }
 
-// [HÀNH ĐỘNG] Nhấn ở một ô mã: vào / thoát chế độ sửa ô đó.
-static void batTatSuaO (SuKien* suKien) {
+// [HÀNH ĐỘNG] Nhấn giữ ở một ô mã: bắt đầu sửa ô đó (thả nút là chốt, xem xuLySuKien).
+static void batDauSuaO (SuKien* suKien) {
     uint8_t* oDangChon = &maDangNhap[nutDangChon - 1];
-    if (!dangSuaO && *oDangChon == O_CHUA_NHAP) *oDangChon = 0;     // bắt đầu sửa ô chưa nhập: cho bắt đầu từ 0
-    dangSuaO = !dangSuaO;
+    if (*oDangChon == O_CHUA_NHAP) *oDangChon = 0;                  // ô chưa nhập: bắt đầu từ 0
+    dangSuaO = true;
 }
 
 static void thongBaoSaiMa (SuKien* suKien) {
@@ -336,6 +371,21 @@ static void chonNganTheoONganDangChon (SuKien* suKien) {
 static void thuHoiNgan (SuKien* suKien) {
     memset(UIDCuaNgan[nganDangThaoTac], 0, DO_DAI_UID);
     thongBao = TB_DA_THU_HOI;
+}
+
+// ---- Mã quản trị mới (TOTP) ----
+// [HÀNH ĐỘNG] Vào màn MÃ MỚI QR: sinh khóa mới (chỉ trong RAM) và chuỗi QR cho app xác thực.
+static void taoMaMoi (SuKien* suKien) {
+    taoSecretTOTP(secretMoi);
+    taoChuoiQRTOTP(secretMoi, chuoiQRMaMoi, sizeof(chuoiQRMaMoi));
+}
+
+// [HÀNH ĐỘNG] Mã nhập khớp khóa mới -> lưu đè khóa cũ (app và tủ đã chắc chắn giống nhau).
+static void luuMaMoi (SuKien* suKien) {
+    memcpy(secretQuanTri, secretMoi, DO_DAI_SECRET);
+    coSecretQuanTri = true;
+    thongBao = TB_DA_LUU_MA;
+    printf("Da luu ma quan tri moi (TOTP)\n");
 }
 
 // ---- Mạng ----
@@ -387,6 +437,7 @@ static const DieuHuong bangDieuHuong [] = {
 
 //  ---- 03 CHỜ MỞ CỬA: [Quay lại] ----
     {MAN_CHO_MO_CUA,SU_KIEN_NGAN,   laCuaNganDangThaoTacMo,     hanhDongKhongLamGi,                 MAN_CUA_DANG_MO},
+    {MAN_CHO_MO_CUA,SU_KIEN_NHAN,   laQuanTriMoNganVaChonNutTrai, khoaNganDangThaoTac,              MAN_QUAN_TRI},
     {MAN_CHO_MO_CUA,SU_KIEN_NHAN,   dangChonNutTrai,    khoaNganDangThaoTac,                        MAN_CHINH},
     {MAN_CHO_MO_CUA,SU_KIEN_HET_GIO,dieuKienLuonDung,   khoaNganVaThongBaoHetGio,                   MAN_THONG_BAO},
 
@@ -394,6 +445,7 @@ static const DieuHuong bangDieuHuong [] = {
     {MAN_CUA_DANG_MO,SU_KIEN_NGAN,  laCuaNganDangThaoTacDong,   hoanTatThaoTac,                     MAN_THONG_BAO},
 
 //  ---- 05 THÔNG BÁO: hết 3 s mà cửa đang đóng thì khóa rồi rời màn (cửa mở -> chờ đóng lại đủ 3 s) ----
+    {MAN_THONG_BAO,SU_KIEN_HET_GIO, laThongBaoMaMoi,                hanhDongKhongLamGi,             MAN_QUAN_TRI},  // đã lưu mã mới: không đụng ngăn
     {MAN_THONG_BAO,SU_KIEN_HET_GIO, laThongBaoMang,                 hanhDongKhongLamGi,             MAN_CHINH},     // thông báo mạng: không đụng ngăn
     {MAN_THONG_BAO,SU_KIEN_HET_GIO, laThongBaoCuaQuanTriVaCuaDong,  khoaNganDangThaoTac,            MAN_QUAN_TRI},
     {MAN_THONG_BAO,SU_KIEN_HET_GIO, cuaNganDangThaoTacDangDong,     khoaNganDangThaoTac,            MAN_CHINH},
@@ -408,24 +460,25 @@ static const DieuHuong bangDieuHuong [] = {
     {MAN_NHAP_MA,   SU_KIEN_NHAN,   dangChonNutTrai,            hanhDongKhongLamGi,                 MAN_CHINH},
     {MAN_NHAP_MA,   SU_KIEN_NHAN,   dangChonXacNhanVaMaDung,    hanhDongKhongLamGi,                 MAN_QUAN_TRI},
     {MAN_NHAP_MA,   SU_KIEN_NHAN,   dangChonXacNhanVaDaNhapDu,  thongBaoSaiMa,                      MAN_THONG_BAO},   // chưa đủ 6 ô: không lệnh nào khớp -> bỏ qua
-    {MAN_NHAP_MA,   SU_KIEN_NHAN,   dangChonOMa,                batTatSuaO,                         MAN_NHAP_MA},   // ở lại màn
+    {MAN_NHAP_MA,   SU_KIEN_NHAN,   dangChonOMa,                batDauSuaO,                         MAN_NHAP_MA},   // ở lại màn
     {MAN_NHAP_MA,   SU_KIEN_HET_GIO,dieuKienLuonDung,           hanhDongKhongLamGi,                 MAN_CHINH},
 
-//  ---- 08 QUẢN TRỊ: [Quay lại] [Quản lý ngăn] [Cấu hình quản trị - chưa viết] ----
+//  ---- 08 QUẢN TRỊ: [Quay lại] [Quản lý ngăn] [Mã mới] ----
     {MAN_QUAN_TRI,  SU_KIEN_NHAN,   dangChonNutTrai,    hanhDongKhongLamGi,                         MAN_CHINH},
     {MAN_QUAN_TRI,  SU_KIEN_NHAN,   dangChonNutGiua,    chonNganDauTien,                            MAN_CHON_NGAN},
+    {MAN_QUAN_TRI,  SU_KIEN_NHAN,   dangChonNutPhai,    taoMaMoi,                                   MAN_MA_MOI_QR},
     {MAN_QUAN_TRI,  SU_KIEN_HET_GIO,dieuKienLuonDung,   hanhDongKhongLamGi,                         MAN_CHINH},
 
 //  ---- 09 CHỌN NGĂN: [Quay lại] [ô ngăn 1] [ô ngăn 2] [ô ngăn 3] ----
     {MAN_CHON_NGAN, SU_KIEN_NHAN,   dangChonNutTrai,    hanhDongKhongLamGi,                         MAN_QUAN_TRI},
     {MAN_CHON_NGAN, SU_KIEN_NHAN,   dangChonONgan,      chonNganTheoONganDangChon,                  MAN_QUAN_LY_NGAN},
-    {MAN_CHON_NGAN, SU_KIEN_HET_GIO,dieuKienLuonDung,   hanhDongKhongLamGi,                         MAN_CHINH},
+    {MAN_CHON_NGAN, SU_KIEN_HET_GIO,dieuKienLuonDung,   hanhDongKhongLamGi,                         MAN_QUAN_TRI},
 
 //  ---- 10 QUẢN LÝ NGĂN: [Quay lại] [Mở ngăn] [Thu hồi] ----
     {MAN_QUAN_LY_NGAN,SU_KIEN_NHAN, dangChonNutTrai,    hanhDongKhongLamGi,                         MAN_CHON_NGAN},
     {MAN_QUAN_LY_NGAN,SU_KIEN_NHAN, dangChonNutGiua,    moKhoaNganDeQuanTri,                        MAN_CHO_MO_CUA},
     {MAN_QUAN_LY_NGAN,SU_KIEN_NHAN, dangChonNutPhai,    thuHoiNgan,                                 MAN_THONG_BAO},
-    {MAN_QUAN_LY_NGAN,SU_KIEN_HET_GIO,dieuKienLuonDung, hanhDongKhongLamGi,                         MAN_CHINH},
+    {MAN_QUAN_LY_NGAN,SU_KIEN_HET_GIO,dieuKienLuonDung, hanhDongKhongLamGi,                         MAN_QUAN_TRI},
 
 //  ---- 11 WIFI QR: [Quay lại], điện thoại quét QR để cấp Wi-Fi qua BLE ----
     {MAN_WIFI_QR,   SU_KIEN_NHAN,   dangChonNutTrai,    dungCapWifiTuFSM,                           MAN_CHINH},
@@ -433,6 +486,18 @@ static const DieuHuong bangDieuHuong [] = {
     {MAN_WIFI_QR,   SU_KIEN_CAP_WIFI_XONG,dieuKienLuonDung, thongBaoDaKetNoiWifi,                     MAN_THONG_BAO},      // BLE tự tắt
     {MAN_WIFI_QR,   SU_KIEN_HET_GIO,dieuKienLuonDung,   dungCapWifiTuFSM,                           MAN_CHINH},
 
+
+//  ---- 12 MÃ MỚI QR: [Quay lại] [Tiếp tục], app xác thực quét QR ----
+    {MAN_MA_MOI_QR, SU_KIEN_NHAN,   dangChonNutTrai,    hanhDongKhongLamGi,                         MAN_QUAN_TRI},
+    {MAN_MA_MOI_QR, SU_KIEN_NHAN,   dangChonNutGiua,    batDauNhapMa,                               MAN_MA_MOI_NHAP},
+    {MAN_MA_MOI_QR, SU_KIEN_HET_GIO,dieuKienLuonDung,   hanhDongKhongLamGi,                         MAN_QUAN_TRI},
+
+//  ---- 13 XÁC NHẬN MÃ MỚI: [Quay lại] [ô1..ô6] [Xác nhận], nhập mã app đang hiện ----
+    {MAN_MA_MOI_NHAP,SU_KIEN_NHAN,  dangChonNutTrai,            hanhDongKhongLamGi,                 MAN_MA_MOI_QR},
+    {MAN_MA_MOI_NHAP,SU_KIEN_NHAN,  dangChonXacNhanVaMaMoiDung, luuMaMoi,                           MAN_THONG_BAO},
+    {MAN_MA_MOI_NHAP,SU_KIEN_NHAN,  dangChonXacNhanVaDaNhapDu,  batDauNhapMa,                       MAN_MA_MOI_NHAP},   // sai: xóa 6 ô, nhập lại
+    {MAN_MA_MOI_NHAP,SU_KIEN_NHAN,  dangChonOMa,                batDauSuaO,                         MAN_MA_MOI_NHAP},
+    {MAN_MA_MOI_NHAP,SU_KIEN_HET_GIO,dieuKienLuonDung,          hanhDongKhongLamGi,                 MAN_QUAN_TRI},
 };
 #define SO_LENH_DIEU_HUONG (sizeof(bangDieuHuong)/sizeof(bangDieuHuong[0]))
 
@@ -454,7 +519,7 @@ static void chuyenMan (ManHinh manMoi) {
 static void xuLySuKien (SuKien* suKien) {
     if (suKien->loaiSuKien == SU_KIEN_XOAY) {
         const uint8_t soNutCuaManHinh = soNutCuaMan[manHinh];
-        if (manHinh == MAN_NHAP_MA && dangSuaO) {                   // đang sửa ô: xoay đổi số 0..9
+        if ((manHinh == MAN_NHAP_MA || manHinh == MAN_MA_MOI_NHAP) && dangSuaO) {                   // đang sửa ô: xoay đổi số 0..9
             uint8_t* oDangSua = &maDangNhap[nutDangChon - 1];
             *oDangSua = (*oDangSua + suKien->giaTriXoay + 10) % 10;
             printf("Ma dang nhap:");
@@ -470,7 +535,13 @@ static void xuLySuKien (SuKien* suKien) {
         thoiDiemVaoMan = xTaskGetTickCount();
         return;                                                     // XOAY dừng ở đây
     }
-    if (suKien->loaiSuKien == SU_KIEN_NHAN && suKien->giaTriNhan != 0) return;   // thả nút: bỏ qua
+    if (suKien->loaiSuKien == SU_KIEN_NHAN && suKien->giaTriNhan != 0) {     // thả nút: không tra bảng
+        if (dangSuaO) {                                             // đang sửa ô mã: thả là chốt số
+            dangSuaO = false;
+            thoiDiemVaoMan = xTaskGetTickCount();
+        }
+        return;
+    }
     if (suKien->loaiSuKien == SU_KIEN_NGAN) {                       // không return: màn 03 vẫn cần tra bảng
         nganDangMo[suKien->soNgan - 1] = (suKien->giaTriDongMo == MUC_CUA_MO);
         if (!nganDangMo[suKien->soNgan - 1]) thoiDiemDongCua[suKien->soNgan - 1] = xTaskGetTickCount();
@@ -551,7 +622,9 @@ static void guiTrangThaiChoEspPhu () {
     if (!daDoi && !denHan) return;
 
     guiTrangThai(trangThai);
-    if (manHinh == MAN_WIFI_QR) guiQR(layChuoiQR());   // ESP phụ vẽ QR; gửi kèm mỗi lần để nó khởi động lại vẫn có
+    // ESP phụ vẽ QR; gửi kèm mỗi lần để nó khởi động lại vẫn có
+    if (manHinh == MAN_WIFI_QR)   guiQR(layChuoiQR());
+    if (manHinh == MAN_MA_MOI_QR) guiQR(chuoiQRMaMoi);
     daGui = trangThai;
     thoiDiemGuiCuoi = xTaskGetTickCount();
 }
@@ -570,10 +643,12 @@ static void diNgu () {
     esp_deep_sleep_start();
 }
 
-// Chạy pin và đã đủ THOI_GIAN_CHO_NGU không có tác động -> ngủ
+// Chạy pin, đang ở MÀN CHÍNH và đứng yên đủ THOI_GIAN_CHO_NGU -> ngủ.
+// Màn khác đều tự hết giờ về MÀN CHÍNH, nên không bao giờ ngủ giữa chừng một thao tác.
+// thoiDiemVaoMan được đặt lại khi vào màn, khi xoay, khi đóng mở cửa.
 static void kiemTraDiNgu () {
-    if (manHinh == MAN_WIFI_QR) return;    // đang cấp Wi-Fi: không ngủ
-    if (!coNguonAdapter && xTaskGetTickCount() - thoiDiemSuKienMoiNhatXuatHien >= pdMS_TO_TICKS(THOI_GIAN_CHO_NGU)) {
+    if (manHinh != MAN_CHINH || coNguonAdapter) return;
+    if (xTaskGetTickCount() - thoiDiemVaoMan >= pdMS_TO_TICKS(THOI_GIAN_CHO_NGU)) {
         diNgu();
     }
 }
@@ -599,12 +674,9 @@ static void kiemTraKhoaSauKhoiDong () {
 // Task FSM: vào màn chính, rồi lặp lại việc chờ sự kiện từ hàng đợi (tối đa 100 ms) và xử lý.
 static void taskFSM (void*) {
     SuKien suKien;
-    thoiDiemSuKienMoiNhatXuatHien = xTaskGetTickCount();
     chuyenMan(MAN_CHINH);
     while (1) {
         if (xQueueReceive(hangDoiSuKien, &suKien, pdMS_TO_TICKS(100)) == pdTRUE) {
-            // sự kiện mạng (SNTP mỗi phút...) không phải người thao tác -> không tính để hoãn ngủ
-            if (suKien.loaiSuKien < SU_KIEN_CAP_WIFI_XONG) thoiDiemSuKienMoiNhatXuatHien = xTaskGetTickCount();
             xuLySuKien(&suKien);
         }
         kiemTraThoiGian();

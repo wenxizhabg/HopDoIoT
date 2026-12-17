@@ -77,11 +77,11 @@ static bool dangMatLienKet = true;          // chưa nhận gói nào = chưa c�
 static const char *const TEN_MAN[] = {
     "00 KHOI DONG", "01 MAN CHINH", "02 NGAN MOI", "03 CHO MO CUA", "04 CUA DANG MO",
     "05 THONG BAO", "06 THE DA DK", "07 NHAP MA", "08 QUAN TRI", "09 CHON NGAN", "10 QUAN LY NGAN",
-    "11 WIFI QR",
+    "11 WIFI QR", "12 MA MOI QR", "13 MA MOI NHAP",
 };
 static const char *const TEN_THONG_BAO[] = {
     "TU DAY", "DA GUI", "MO TAM", "DA TRA", "HET GIO", "SAI MA", "QUAN TRI DA KHOA", "DA THU HOI",
-    "DA KET NOI WIFI",
+    "DA KET NOI WIFI", "DA LUU MA",
 };
 #define SO_PHAN_TU(mang) (sizeof(mang) / sizeof(mang[0]))
 

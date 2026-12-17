@@ -15,3 +15,6 @@ CONFIG_ESP_PROTOCOMM_SUPPORT_SECURITY_VERSION_1=y
 
 # 3 máy chủ NTP: máy nào không trả lời thì chuyển sang máy kế tiếp.
 CONFIG_LWIP_SNTP_MAX_SERVERS=3
+
+# Lúc deep sleep KHÔNG để IDF tự bật điện trở kéo lên/xuống ở chân đánh thức. Chân giữ nguyên cấu hình lúc chạy (IO0/IO1 kéo lên do encoder bật).
+CONFIG_ESP_SLEEP_GPIO_ENABLE_INTERNAL_RESISTORS=n

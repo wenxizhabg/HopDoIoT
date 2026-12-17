@@ -12,7 +12,7 @@
 #define O_CHUA_NHAP     0xFF    // maDangNhap[i]: ô chưa nhập số nào
 
 typedef struct {
-    uint8_t manHinh;                // ManHinh 0..11 (theo luong_giao_dien.txt)
+    uint8_t manHinh;                // ManHinh 0..13 (theo luong_giao_dien.txt)
     uint8_t thongBao;               // trường hợp của màn 05 THÔNG BÁO
     uint8_t nganDangThaoTac;        // k: 0..2
     uint8_t nutDangChon;            // vị trí con trỏ trên màn

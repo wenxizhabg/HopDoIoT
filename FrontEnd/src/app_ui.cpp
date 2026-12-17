@@ -1,6 +1,5 @@
 /*
  * app_ui.cpp - Biến TrangThaiHeThong thành hình trên màn ST7789
- * (lấy cách làm từ project mẫu DuAnCuoiKy_FrontEnd, viết lại cho 12 màn mới).
  *
  * Thứ tự xử lý trong uiApDungTrangThai():
  *   (1) tra bảng MAN[] để biết màn này có những nút gì, con trỏ đi qua đâu
@@ -41,7 +40,7 @@ enum NutId : uint8_t {
     N_KHONG = 0,        // vị trí này không có nút
     N_QUAY_LAI, N_XAC_NHAN, N_QUAN_TRI,
     N_NHAN_NGAN, N_MO_TAM, N_TRA_NGAN,
-    N_QUAN_LY_NGAN, N_CAU_HINH, N_MO_NGAN, N_THU_HOI
+    N_QUAN_LY_NGAN, N_MA_MOI, N_MO_NGAN, N_THU_HOI, N_TIEP_TUC
 };
 
 struct NutChucNang {
@@ -58,9 +57,10 @@ static const NutChucNang NUT[] = {
     /* N_MO_TAM       */ {"\xEE\x9D\xBC", "Mở tạm"},            // door_open     U+E77C
     /* N_TRA_NGAN     */ {"\xEE\xAE\xBE", "Trả ngăn"},          // output        U+EBBE
     /* N_QUAN_LY_NGAN */ {"\xEE\xA6\xB0", "Quản lý ngăn"},      // grid_view     U+E9B0
-    /* N_CAU_HINH     */ {"\xEE\xA2\xB8", "Cấu hình quản trị"}, // settings      U+E8B8
+    /* N_MA_MOI       */ {"\xEF\x81\x82", "Mã mới"},            // password      U+F042
     /* N_MO_NGAN      */ {"\xEE\xA2\x98", "Mở ngăn"},           // lock_open     U+E898
     /* N_THU_HOI      */ {"\xEE\xBD\xA6", "Thu hồi"},           // person_remove U+EF66
+    /* N_TIEP_TUC     */ {"\xEE\x99\xA8", "Tiếp tục"},          // check         U+E668
 };
 
 // ===========================================================================
@@ -106,11 +106,12 @@ static const ThongTinMan MAN[SO_MAN_HINH] = {
     /* 05 THONG_BAO   */ {{N_KHONG,    N_KHONG,        N_KHONG},    0, NULL, 0,          true},
     /* 06 THE_DA_DK   */ {{N_QUAY_LAI, N_MO_TAM,       N_TRA_NGAN}, 0, CT(CT_BA_NUT),    true},
     /* 07 NHAP_MA     */ {{N_QUAY_LAI, N_KHONG,        N_XAC_NHAN}, 0, CT(CT_NHAP_MA),   false},
-    // Cấu hình quản trị chưa viết bên ESP chính -> nút phải tắt sẵn
-    /* 08 QUAN_TRI    */ {{N_QUAY_LAI, N_QUAN_LY_NGAN, N_CAU_HINH}, 0x04, CT(CT_BA_NUT), false},
+    /* 08 QUAN_TRI    */ {{N_QUAY_LAI, N_QUAN_LY_NGAN, N_MA_MOI},   0, CT(CT_BA_NUT),    false},
     /* 09 CHON_NGAN   */ {{N_QUAY_LAI, N_KHONG,        N_KHONG},    0, CT(CT_CHON_NGAN), false},
     /* 10 QUAN_LY_NGAN*/ {{N_QUAY_LAI, N_MO_NGAN,      N_THU_HOI},  0, CT(CT_BA_NUT),    true},
     /* 11 WIFI_QR     */ {{N_QUAY_LAI, N_KHONG,        N_KHONG},    0, CT(CT_TRAI),      false},
+    /* 12 MA_MOI_QR   */ {{N_QUAY_LAI, N_TIEP_TUC,     N_KHONG},    0, CT(CT_TRAI_GIUA), false},
+    /* 13 MA_MOI_NHAP */ {{N_QUAY_LAI, N_KHONG,        N_XAC_NHAN}, 0, CT(CT_NHAP_MA),   false},
 };
 
 // ===========================================================================
@@ -221,11 +222,12 @@ void uiKhoiTao() {
 // F. (2) Hàng nút
 // ===========================================================================
 // Trả về tên nút đang được chọn (để làm dòng gợi ý), "" nếu không có.
-static const char *veHangNut(const ThongTinMan &m, uint8_t tieuDiem) {
+static const char *veHangNut(const ThongTinMan &m, uint8_t tieuDiem, bool laQR) {
     const char *tenDangChon = "";
     for (int i = 0; i < 3; i++) {
         bool coNut = m.nut[i] != N_KHONG;
         datTrangThai(nut[i], LV_STATE_USER_2, !coNut);                   // không có -> trong suốt
+        datAn(nut[i], !coNut && laQR);              // màn QR hàng nút hẹp: bỏ nút không dùng cho nút còn lại rộng ra
         datTrangThai(nut[i], LV_STATE_DISABLED, coNut && (m.tatSan & (1 << i)));
         if (coNut) {
             datChu(iconNut[i], NUT[m.nut[i]].icon);
@@ -257,6 +259,8 @@ static void soanChuThongBao(const TrangThaiHeThong &tt, unsigned k, char *td, ch
         snprintf(td, n, "Đã khóa ngăn %u", k);      snprintf(mt, n, "Chủ ngăn giữ nguyên"); break;
     case TB_DA_THU_HOI:
         snprintf(td, n, "Đã thu hồi ngăn %u", k);   snprintf(mt, n, "Ngăn %u đã trống", k); break;
+    case TB_DA_LUU_MA:
+        snprintf(td, n, "Đã lưu mã mới");           snprintf(mt, n, "Dùng mã trên ứng dụng cho lần sau"); break;
     case TB_DA_KET_NOI_WIFI:
         snprintf(td, n, "Đã kết nối Wi-Fi");        snprintf(mt, n, "Đồng hồ sẽ tự cập nhật"); break;
     }
@@ -285,8 +289,12 @@ static void soanChu(const TrangThaiHeThong &tt, char *td, char *mt, size_t n) { 
         snprintf(mt, n, "Mở tạm: giữ ngăn · Trả ngăn: kết thúc sử dụng"); break;
     case MAN_NHAP_MA:
         snprintf(td, n, "Nhập mã quản trị");        break;      // mô tả = 6 ô mã
+    case MAN_MA_MOI_QR:                             // màn QR không có tiêu đề, chỉ có hướng dẫn
+        snprintf(mt, n, "Quét bằng ứng dụng xác thực, sau đó nhập mã · Còn %u giây", tt.soGiayConLai); break;
+    case MAN_MA_MOI_NHAP:
+        snprintf(td, n, "Xác nhận mã mới");         break;      // mô tả = 6 ô mã
     case MAN_QUAN_TRI:
-        snprintf(td, n, "Quản trị");                snprintf(mt, n, "Quản lý ngăn · Cấu hình quản trị"); break;
+        snprintf(td, n, "Quản trị");                snprintf(mt, n, "Quản lý ngăn · Tạo mã quản trị mới"); break;
     case MAN_CHON_NGAN:
         snprintf(td, n, "Chọn ngăn");               snprintf(mt, n, "Xoay để chọn ngăn cần quản lý"); break;
     case MAN_QUAN_LY_NGAN: {
@@ -329,8 +337,8 @@ static void veVungChu(const TrangThaiHeThong &tt, uint8_t tieuDiem, const char *
     char td[96], mt[96];
     soanChu(tt, td, mt, sizeof mt);
 
-    bool laNhapMa = tt.manHinh == MAN_NHAP_MA;
-    bool laQR     = tt.manHinh == MAN_WIFI_QR;
+    bool laNhapMa = tt.manHinh == MAN_NHAP_MA || tt.manHinh == MAN_MA_MOI_NHAP;
+    bool laQR     = tt.manHinh == MAN_WIFI_QR || tt.manHinh == MAN_MA_MOI_QR;
     datBoCucQR(laQR);
     datAn(objects.lbl_title, laQR);
     datAn(objects.lbl_desc, laNhapMa);              // màn nhập mã: 6 ô mã thay cho dòng mô tả
@@ -375,7 +383,7 @@ static void toIconNgan(int i, lv_state_t st) {
 
 static void veCotNgan(const TrangThaiHeThong &tt, const ThongTinMan &m) {
     // Thông báo tủ đầy / sai mã / Wi-Fi không nói tới ngăn nào
-    bool khongCoNgan = tt.thongBao == TB_TU_DAY || tt.thongBao == TB_SAI_MA || tt.thongBao == TB_DA_KET_NOI_WIFI;
+    bool khongCoNgan = tt.thongBao == TB_TU_DAY || tt.thongBao == TB_SAI_MA || tt.thongBao >= TB_DA_KET_NOI_WIFI;
     bool coNganK = m.noiToiNganK && !(tt.manHinh == MAN_THONG_BAO && khongCoNgan);
     for (int i = 0; i < 3; i++) {
         datAnh(anhCua[i],  tt.nganDangMo[i]   ? &img_slot_folder_open : &img_slot_folder);
@@ -424,7 +432,8 @@ void uiApDungTrangThai(const TrangThaiHeThong &tt) {
     // Số thứ tự con trỏ -> phần tử trên màn
     uint8_t tieuDiem = (tt.nutDangChon < m.soConTro) ? m.conTro[tt.nutDangChon] : (uint8_t)PT_KHONG;
 
-    const char *tenNut = veHangNut(m, tieuDiem);
+    bool laQR = tt.manHinh == MAN_WIFI_QR || tt.manHinh == MAN_MA_MOI_QR;
+    const char *tenNut = veHangNut(m, tieuDiem, laQR);
     veVungChu(tt, tieuDiem, tenNut);
     veCotNgan(tt, m);
     veThanhTrangThai(tt);
@@ -435,6 +444,7 @@ void uiHienThongBao(const char *tieuDe, const char *moTa) {
     for (int i = 0; i < 3; i++) {                   // không nút nào
         datTrangThai(nut[i], LV_STATE_USER_2, true);
         datTrangThai(nut[i], LV_STATE_DISABLED, false);
+        datAn(nut[i], false);
     }
     datTieuDiem(PT_KHONG);
 

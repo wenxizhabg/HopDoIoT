@@ -19,7 +19,7 @@ extern "C" {
 // Chép nguyên từ BackEnd/main/states_transfer.h: hai bên PHẢI giống hệt từng trường
 // (gửi nguyên struct qua UART, hai đầu cùng là ESP32-C3 nên bố cục byte giống nhau).
 typedef struct {
-    uint8_t manHinh;                // ManHinh 0..11 (theo luong_giao_dien.txt)
+    uint8_t manHinh;                // ManHinh 0..13 (theo luong_giao_dien.txt)
     uint8_t thongBao;               // trường hợp của màn 05 THÔNG BÁO
     uint8_t nganDangThaoTac;        // k: 0..2
     uint8_t nutDangChon;            // vị trí con trỏ trên màn

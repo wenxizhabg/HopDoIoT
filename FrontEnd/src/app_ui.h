@@ -23,7 +23,7 @@ enum ManHinh : uint8_t {
     MAN_KHOI_DONG,      MAN_CHINH,      MAN_NGAN_MOI,   MAN_CHO_MO_CUA,
     MAN_CUA_DANG_MO,    MAN_THONG_BAO,  MAN_THE_DA_DK,
     MAN_NHAP_MA,        MAN_QUAN_TRI,   MAN_CHON_NGAN,  MAN_QUAN_LY_NGAN,
-    MAN_WIFI_QR,
+    MAN_WIFI_QR,        MAN_MA_MOI_QR,  MAN_MA_MOI_NHAP,
     SO_MAN_HINH
 };
 
@@ -31,7 +31,7 @@ enum ManHinh : uint8_t {
 enum ThongBao : uint8_t {
     TB_TU_DAY, TB_DA_GUI, TB_MO_TAM, TB_DA_TRA, TB_HET_GIO,
     TB_SAI_MA, TB_QUAN_TRI_DA_KHOA, TB_DA_THU_HOI,
-    TB_DA_KET_NOI_WIFI,
+    TB_DA_KET_NOI_WIFI, TB_DA_LUU_MA,
     SO_THONG_BAO
 };
 

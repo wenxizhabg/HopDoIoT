@@ -46,6 +46,7 @@ Bảng hiện tại:
   -- 04 CỬA ĐANG MỞ: cửa đóng là sang THÔNG BÁO ngay (chưa khóa) --
   MAN_CUA_DANG_MO  NGAN      laCuaNganDangThaoTacDong     hoanTatThaoTac                          MAN_THONG_BAO
   -- 05 THÔNG BÁO: hết 3 s mà cửa đang đóng thì khóa rồi rời màn --
+  MAN_THONG_BAO    HET_GIO   laThongBaoMaMoi              hanhDongKhongLamGi                      MAN_QUAN_TRI
   MAN_THONG_BAO    HET_GIO   laThongBaoMang               hanhDongKhongLamGi                      MAN_CHINH
   MAN_THONG_BAO    HET_GIO   laThongBaoCuaQuanTriVaCuaDong khoaNganDangThaoTac                    MAN_QUAN_TRI
   MAN_THONG_BAO    HET_GIO   cuaNganDangThaoTacDangDong   khoaNganDangThaoTac                     MAN_CHINH
@@ -60,6 +61,17 @@ Bảng hiện tại:
   MAN_WIFI_QR      CAP_WIFI_LOI  dieuKienLuonDung         ghiLoiCapWifi                           MAN_WIFI_QR
   MAN_WIFI_QR      CAP_WIFI_XONG dieuKienLuonDung         thongBaoDaKetNoiWifi                    MAN_THONG_BAO
   MAN_WIFI_QR      HET_GIO   dieuKienLuonDung             dungCapWifiTuFSM                        MAN_CHINH
+  (08 QUẢN TRỊ thêm: NHAN dangChonNutPhai -> taoMaMoi -> MAN_MA_MOI_QR)
+  -- 12 MÃ MỚI QR: [Quay lại] [Tiếp tục], 120 s --
+  MAN_MA_MOI_QR    NHAN      dangChonNutTrai              hanhDongKhongLamGi                      MAN_QUAN_TRI
+  MAN_MA_MOI_QR    NHAN      dangChonNutGiua              batDauNhapMa                            MAN_MA_MOI_NHAP
+  MAN_MA_MOI_QR    HET_GIO   dieuKienLuonDung             hanhDongKhongLamGi                      MAN_CHINH
+  -- 13 XÁC NHẬN MÃ MỚI: [Quay lại] [ô1..ô6] [Xác nhận], 60 s --
+  MAN_MA_MOI_NHAP  NHAN      dangChonNutTrai              hanhDongKhongLamGi                      MAN_MA_MOI_QR
+  MAN_MA_MOI_NHAP  NHAN      dangChonXacNhanVaMaMoiDung   luuMaMoi                                MAN_THONG_BAO
+  MAN_MA_MOI_NHAP  NHAN      dangChonXacNhanVaDaNhapDu    batDauNhapMa                            MAN_MA_MOI_NHAP
+  MAN_MA_MOI_NHAP  NHAN      dangChonOMa                  batDauSuaO                              MAN_MA_MOI_NHAP
+  MAN_MA_MOI_NHAP  HET_GIO   dieuKienLuonDung             hanhDongKhongLamGi                      MAN_CHINH
 
   (Tên sự kiện viết tắt: THE = SU_KIEN_THE, NHAN = SU_KIEN_NHAN, ...)
 
@@ -69,7 +81,9 @@ Bảng hiện tại:
 Xử lý chung (đầu xuLySuKien, trước khi tra bảng):
   - XOAY        Dời nutDangChon (vòng theo soNutCuaMan), đặt lại mốc thời gian, rồi DỪNG.
                 Không tra bảng.
-  - NHAN thả    (giaTriNhan != 0) bỏ qua, DỪNG. Chỉ NHAN xuống mới tra bảng.
+  - NHAN thả    (giaTriNhan != 0) đang sửa ô mã thì chốt số (dangSuaO = false), rồi DỪNG.
+                Chỉ NHAN xuống mới tra bảng.
+                Nhập mã: giữ nút ở một ô (batDauSuaO) + xoay để đổi số, thả là chốt.
   - NGAN        Cập nhật nganDangMo của ngăn đó, đặt lại mốc thời gian, rồi VẪN tra bảng.
   - NGUON_ADAPTER  Cập nhật coNguonAdapter, in log, rồi DỪNG. Bảng không có lệnh cho sự kiện này.
 
@@ -100,12 +114,34 @@ Mạng (module mang/, FSM chỉ gọi hàm và nhận sự kiện):
   - Cấp lỗi (sai mật khẩu / không thấy mạng): ở lại màn QR, hiện lý do, điện thoại gửi lại được.
   - Đang ở màn 11 (QR) thì không ngủ.
 
+Mã quản trị (totp/):
+  - Chưa tạo mã: mã quản trị là 000000. Đã tạo: TOTP 6 số theo giờ, chấp nhận lệch ±30 s.
+  - Quản trị -> Mã mới: sinh khóa mới (chỉ trong RAM), hiện QR otpauth:// cho app xác thực
+    (Google Authenticator...). Tiếp tục -> nhập mã app đang hiện:
+      khớp -> lưu đè khóa cũ vào RTC RAM, báo "Đã lưu mã mới", về QUẢN TRỊ;
+      sai  -> xóa 6 ô, nhập lại. Bỏ dở -> khóa cũ giữ nguyên.
+  - Khóa nằm ở RTC RAM như UIDCuaNgan: mất nguồn thì về lại 000000.
+  - TOTP cần giờ đúng: vào NHẬP MÃ chỉ khi MANG_DU (xem phần Mạng).
+
+Thời gian chờ (theo việc người dùng đang làm, nhất quán toàn tủ):
+  TG_THONG_BAO   3 s    màn 05 THÔNG BÁO
+  TG_CHON       15 s    chọn nút / mở cửa: 02 NGĂN MỚI, 03 CHỜ MỞ CỬA, 06 THẺ ĐÃ ĐK,
+                        08 QUẢN TRỊ, 09 CHỌN NGĂN, 10 QUẢN LÝ NGĂN
+  TG_NHAP_MA    30 s    nhập 6 số: 07 NHẬP MÃ, 13 XÁC NHẬN MÃ MỚI
+  TG_QUET_QR   180 s    dùng điện thoại quét QR: 11 WIFI QR, 12 MÃ MỚI QR
+  THOI_GIAN_CHO_NGU 30 s  đứng yên ở 01 MÀN CHÍNH khi chạy pin -> ngủ
+  THOI_GIAN_KHOA_SAU_DONG 3 s  ngăn mở lúc khởi động, cửa đóng yên đủ lâu thì tự khóa
+  Mốc đếm (thoiDiemVaoMan) đặt lại khi vào màn, khi xoay, khi đóng mở cửa.
+
+Hết giờ đi đâu:
+  - Màn con của quản trị (09, 10, 12, 13, và 03 khi quản trị mở ngăn) -> về 08 QUẢN TRỊ.
+    Nút Quay lại lùi một bậc, cuối cùng cũng về 08 QUẢN TRỊ.
+  - 08 QUẢN TRỊ và các màn của người dùng -> về 01 MÀN CHÍNH.
+
 Ngủ:
-  - Sự kiện nhận từ hàng đợi đặt lại thoiDiemSuKienMoiNhatXuatHien, TRỪ sự kiện mạng
-    (CAP_WIFI_...) vì đó không phải người thao tác.
-    (HẾT GIỜ do FSM tự tạo, không qua hàng đợi, nên không tính.)
-  - Mỗi vòng taskFSM gọi kiemTraDiNgu(): mất nguồn adapter và đã đủ THOI_GIAN_CHO_NGU
-    kể từ thoiDiemSuKienMoiNhatXuatHien -> diNgu().
+  - Mỗi vòng taskFSM gọi kiemTraDiNgu(): chạy pin, đang ở MÀN CHÍNH và đứng yên đủ
+    THOI_GIAN_CHO_NGU -> diNgu(). Màn khác đều tự hết giờ về MÀN CHÍNH, nên không bao
+    giờ ngủ giữa chừng một thao tác (kể cả lúc cửa đang mở hay đang quét QR).
   - Có nguồn adapter thì không bao giờ ngủ.
   - Thức dậy = chạy lại app_main từ đầu; chỉ UIDCuaNgan và Wi-Fi đã lưu được giữ (RTC_DATA_ATTR).
     Wi-Fi kết nối lại và hỏi giờ SNTP như lúc khởi động.
@@ -130,7 +166,7 @@ Hằng số:
   SO_NGAN            3.
   SO_MAN_HINH        7 (MAN_KHOI_DONG .. MAN_THE_DA_DK).
   MUC_CUA_MO         Mức công tắc khi cửa mở (0: đóng = 1, mở = 0).
-  THOI_GIAN_CHO_NGU  30000 ms: chạy pin mà không có sự kiện trong khoảng này thì ngủ.
+  THOI_GIAN_CHO_NGU  30000 ms: chạy pin, đứng yên ở MÀN CHÍNH chừng này thì ngủ.
 
 Thuộc tính của từng màn (chỉ số = màn, màn không ghi = 0):
   soNutCuaMan        Số nút: NGAN_MOI = 2, CHO_MO_CUA = 1, THE_DA_DK = 3.
@@ -166,8 +202,6 @@ Servo:
 
 Nguồn và ngủ:
   coNguonAdapter     true = có adapter, false = đang chạy pin.
-  thoiDiemSuKienMoiNhatXuatHien
-                     Lúc nhận sự kiện mới nhất từ hàng đợi; mốc đếm THOI_GIAN_CHO_NGU.
 
 
 4. CÁC HÀM
@@ -178,7 +212,7 @@ Bộ máy:
                          (mức thô 3 công tắc -> nganDangMo, có adapter hay không), in log;
                          tạo taskFSM (ưu tiên 5).
   taskFSM()              chuyenMan(MAN_CHINH), rồi lặp: chờ sự kiện tối đa 100 ms,
-                         có sự kiện thì đặt lại thoiDiemSuKienMoiNhatXuatHien và gọi xuLySuKien();
+                         có sự kiện thì gọi xuLySuKien();
                          mỗi vòng gọi kiemTraThoiGian() và kiemTraDiNgu().
   xuLySuKien(suKien)     Xử lý chung rồi duyệt bảng điều hướng theo mục 2.
   kiemTraThoiGian()      Đủ thời gian chờ của màn -> tạo SU_KIEN_HET_GIO.
@@ -186,7 +220,7 @@ Bộ máy:
                          đưa nutDangChon về 0, in log.
 
 Ngủ:
-  kiemTraDiNgu()         Mất adapter và đủ THOI_GIAN_CHO_NGU không có sự kiện -> diNgu().
+  kiemTraDiNgu()         Mất adapter, ở MÀN CHÍNH và đủ THOI_GIAN_CHO_NGU đứng yên -> diNgu().
   diNgu()                nguPN532() (dừng quét thẻ, PN532 PowerDown), đặt nguồn đánh thức
                          (IO0 SW, IO1 DT: mức thấp; IO4 adapter: mức cao), rồi deep sleep.
                          Không trả về.
