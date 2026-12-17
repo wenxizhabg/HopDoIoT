@@ -138,7 +138,18 @@ Hết giờ đi đâu:
     Nút Quay lại lùi một bậc, cuối cùng cũng về 08 QUẢN TRỊ.
   - 08 QUẢN TRỊ và các màn của người dùng -> về 01 MÀN CHÍNH.
 
+Mất adapter (chạy pin): servo không có điện nên khóa mọi chức năng mở ngăn:
+  - MÀN CHÍNH bỏ qua thẻ (chỉ đếm lại giờ), ESP phụ hiện "Đang mất điện · Tạm ngưng mở ngăn".
+  - Nút mở ngăn (Nhận ngăn, Mở tạm, Trả ngăn, Mở ngăn) không nhận; ESP phụ tô mờ.
+  - Lúc mất adapter đặt lại thoiDiemVaoMan: bắt đầu đếm từ đây.
+
 Ngủ:
+  - diNgu(): nguPN532() -> nguCongTac() (3 chân công tắc bỏ kéo lên, tắt đầu vào: không tốn
+    điện dù cửa đóng hay mở) -> nguUart() (TX giữ mức cao: RX ESP phụ có kéo lên 10k, hai đầu
+    cùng mức cao nên không có dòng) -> gpio_deep_sleep_hold_en() -> deep sleep.
+  - Thức: IO0/IO1 encoder mức thấp, IO4 adapter mức cao. Thức dậy mỗi module tự gpio_hold_dis.
+  - ESP phụ: mất 3 gói liền (750 ms) là ngủ luôn: nhả servo, tắt đèn nền, ST7789 sleep.
+    Thức khi RX đổi mức so với lúc ngủ (thường là xuống thấp: ESP chính gửi gói lại).
   - Mỗi vòng taskFSM gọi kiemTraDiNgu(): chạy pin, đang ở MÀN CHÍNH và đứng yên đủ
     THOI_GIAN_CHO_NGU -> diNgu(). Màn khác đều tự hết giờ về MÀN CHÍNH, nên không bao
     giờ ngủ giữa chừng một thao tác (kể cả lúc cửa đang mở hay đang quét QR).

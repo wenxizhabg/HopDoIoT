@@ -32,5 +32,6 @@ size_t cobsMaHoa(const uint8_t *dauVao, size_t doDai, uint8_t *dauRa);
 size_t cobsGiaiMa(const uint8_t *dauVao, size_t doDai, uint8_t *dauRa);
 
 void khoiTaoUart ();
+void nguUart ();                // trước deep sleep: giữ TX mức cao
 void guiQR(const char* chuoiQR);
 void guiTrangThai(TrangThaiHeThong trangThai);

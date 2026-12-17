@@ -5,10 +5,12 @@
 #include "su_kien.h"
 #include "states_transfer.h"
 #include "pn532/pn532.h"
+#include "cong_tac/cong_tac.h"
 #include "mang/mang.h"
 #include "totp/totp.h"
 #include "esp_attr.h"
 #include "esp_sleep.h"
+#include "driver/gpio.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -193,6 +195,21 @@ static bool laCuaNganDangThaoTacDong (SuKien* suKien) {
 // [ĐIỀU KIỆN] Cửa của ngăn đang thao tác đang đóng (đọc trạng thái cửa, không đọc sự kiện).
 static bool cuaNganDangThaoTacDangDong (SuKien* suKien) {
     return !nganDangMo[nganDangThaoTac];
+}
+
+// ---- Nguồn: chạy pin thì servo không có điện -> khóa chức năng mở ngăn ----
+// [ĐIỀU KIỆN] Đang chạy pin.
+static bool dangChayPin (SuKien* suKien) {
+    return !coNguonAdapter;
+}
+
+// [ĐIỀU KIỆN] Nút mở ngăn chỉ nhận khi có adapter.
+static bool dangChonNutGiuaVaCoAdapter (SuKien* suKien) {
+    return dangChonNutGiua(suKien) && coNguonAdapter;
+}
+
+static bool dangChonNutPhaiVaCoAdapter (SuKien* suKien) {
+    return dangChonNutPhai(suKien) && coNguonAdapter;
 }
 
 // ---- Quản trị ----
@@ -424,6 +441,7 @@ typedef struct {
 
 static const DieuHuong bangDieuHuong [] = {
 //  ---- 01 MÀN CHÍNH ----
+    {MAN_CHINH,     SU_KIEN_THE,    dangChayPin,        hanhDongKhongLamGi,                         MAN_CHINH},     // chạy pin: bỏ qua thẻ
     {MAN_CHINH,     SU_KIEN_THE,    laUIDDaLienKet,     chonNganDangThaoTacTheoUIDTrongSuKien,      MAN_THE_DA_DK},
     {MAN_CHINH,     SU_KIEN_THE,    conNganTrong,       chonNganDangThaoTacChoUIDMoi,               MAN_NGAN_MOI},
     {MAN_CHINH,     SU_KIEN_THE,    dieuKienLuonDung,   thongBaoTuDay,                              MAN_THONG_BAO},
@@ -432,7 +450,7 @@ static const DieuHuong bangDieuHuong [] = {
 
 //  ---- 02 NGĂN MỚI: [Quay lại] [Nhận ngăn] ----
     {MAN_NGAN_MOI,  SU_KIEN_NHAN,   dangChonNutTrai,    hanhDongKhongLamGi,                         MAN_CHINH},
-    {MAN_NGAN_MOI,  SU_KIEN_NHAN,   dangChonNutGiua,    moKhoaNganDeGuiDo,                          MAN_CHO_MO_CUA},
+    {MAN_NGAN_MOI,  SU_KIEN_NHAN,   dangChonNutGiuaVaCoAdapter, moKhoaNganDeGuiDo,                          MAN_CHO_MO_CUA},
     {MAN_NGAN_MOI,  SU_KIEN_HET_GIO,dieuKienLuonDung,   hanhDongKhongLamGi,                         MAN_CHINH},
 
 //  ---- 03 CHỜ MỞ CỬA: [Quay lại] ----
@@ -452,8 +470,8 @@ static const DieuHuong bangDieuHuong [] = {
 
 //  ---- 06 THẺ ĐÃ ĐĂNG KÝ: [Quay lại] [Mở tạm] [Trả ngăn] ----
     {MAN_THE_DA_DK, SU_KIEN_NHAN,   dangChonNutTrai,    hanhDongKhongLamGi,                         MAN_CHINH},
-    {MAN_THE_DA_DK, SU_KIEN_NHAN,   dangChonNutGiua,    moKhoaNganDeMoTam,                          MAN_CHO_MO_CUA},
-    {MAN_THE_DA_DK, SU_KIEN_NHAN,   dangChonNutPhai,    moKhoaNganDeTraNgan,                        MAN_CHO_MO_CUA},
+    {MAN_THE_DA_DK, SU_KIEN_NHAN,   dangChonNutGiuaVaCoAdapter, moKhoaNganDeMoTam,                          MAN_CHO_MO_CUA},
+    {MAN_THE_DA_DK, SU_KIEN_NHAN,   dangChonNutPhaiVaCoAdapter, moKhoaNganDeTraNgan,                        MAN_CHO_MO_CUA},
     {MAN_THE_DA_DK,SU_KIEN_HET_GIO, dieuKienLuonDung,   hanhDongKhongLamGi,                         MAN_CHINH},
 
 //  ---- 07 NHẬP MÃ: [Quay lại] [ô1..ô6] [Xác nhận] ----
@@ -476,7 +494,7 @@ static const DieuHuong bangDieuHuong [] = {
 
 //  ---- 10 QUẢN LÝ NGĂN: [Quay lại] [Mở ngăn] [Thu hồi] ----
     {MAN_QUAN_LY_NGAN,SU_KIEN_NHAN, dangChonNutTrai,    hanhDongKhongLamGi,                         MAN_CHON_NGAN},
-    {MAN_QUAN_LY_NGAN,SU_KIEN_NHAN, dangChonNutGiua,    moKhoaNganDeQuanTri,                        MAN_CHO_MO_CUA},
+    {MAN_QUAN_LY_NGAN,SU_KIEN_NHAN, dangChonNutGiuaVaCoAdapter, moKhoaNganDeQuanTri,                        MAN_CHO_MO_CUA},
     {MAN_QUAN_LY_NGAN,SU_KIEN_NHAN, dangChonNutPhai,    thuHoiNgan,                                 MAN_THONG_BAO},
     {MAN_QUAN_LY_NGAN,SU_KIEN_HET_GIO,dieuKienLuonDung, hanhDongKhongLamGi,                         MAN_QUAN_TRI},
 
@@ -549,6 +567,7 @@ static void xuLySuKien (SuKien* suKien) {
     }
     if (suKien->loaiSuKien == SU_KIEN_NGUON_ADAPTER) {              // bảng không có lệnh cho sự kiện này
         coNguonAdapter = suKien->coNguonAdapter;
+        thoiDiemVaoMan = xTaskGetTickCount();                       // đếm giờ đi ngủ từ lúc này
         printf("Nguon adapter: %s\n", coNguonAdapter ? "CO" : "MAT (chay pin)");
         return;
     }
@@ -637,6 +656,9 @@ static void guiTrangThaiChoEspPhu () {
 static void diNgu () {
     printf("Di ngu: chay pin va %d s khong co tac dong\n", THOI_GIAN_CHO_NGU / 1000);
     nguPN532();
+    nguCongTac();                           // công tắc không tốn điện lúc ngủ
+    nguUart();                              // giữ TX mức cao
+    gpio_deep_sleep_hold_en();              // giữ trạng thái chân lúc ngủ
     // IO0 = SW encoder (nhấn: mức thấp), IO1 = DT encoder (xoay: xuống thấp), IO4 = có adapter lại (mức cao)
     esp_sleep_enable_gpio_wakeup_on_hp_periph_powerdown((1ULL << GPIO_NUM_0) | (1ULL << GPIO_NUM_1), ESP_GPIO_WAKEUP_GPIO_LOW);
     esp_sleep_enable_gpio_wakeup_on_hp_periph_powerdown(1ULL << GPIO_NUM_4, ESP_GPIO_WAKEUP_GPIO_HIGH);

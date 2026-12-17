@@ -1,4 +1,5 @@
 #include "cong_tac/cong_tac.h"
+#include "driver/gpio.h"
 #include "freertos/idf_additions.h"
 #include "fsm/fsm.h"
 #include "mang/mang.h"
@@ -10,6 +11,7 @@
 
 // Cấp điện, reset hay thức dậy từ deep sleep đều chạy lại từ đây.
 void app_main(void) {
+    gpio_deep_sleep_hold_dis();             // bỏ giữ chân từ lần ngủ trước
     QueueHandle_t hangDoiSuKien = xQueueCreate(16, sizeof(SuKien));
 
     // 1. Cấu hình đầu vào trạng thái rồi ĐỌC NGAY (các task chỉ báo khi đổi)

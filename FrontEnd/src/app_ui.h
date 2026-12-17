@@ -44,6 +44,6 @@ void uiApDungTrangThai(const TrangThaiHeThong &tt);
 // Chuỗi QR cấp Wi-Fi (gói LOAI_GOI_QR). Chỉ vẽ lại khi chuỗi đổi.
 void uiApDungQR(const char *chuoi);
 
-// Màn do ESP phụ tự vẽ khi chưa có / mất liên kết ("Đang khởi động", "Đang kết nối lại").
+// Màn do ESP phụ tự vẽ khi chưa nhận gói nào ("Đang khởi động").
 // Gói trạng thái hợp lệ kế tiếp sẽ vẽ đè lên.
 void uiHienThongBao(const char *tieuDe, const char *moTa);

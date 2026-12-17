@@ -37,6 +37,7 @@ static void taskDocCongTac (void*) {
 
 void khoiTaoCongTac (QueueHandle_t hangDoi) {
     hangDoiSuKien = hangDoi;
+    for (uint8_t i = 0; i < SO_NGAN; i++) gpio_hold_dis(chanNutNhan[i]);       // bỏ giữ chân từ lần ngủ trước
     int64_t pinBitMask = 0;
     for (uint8_t i = 0; i < SO_NGAN; i++) pinBitMask |= (1ULL << chanNutNhan[i]); 
     gpio_config_t cauHinh = {
@@ -50,4 +51,12 @@ void khoiTaoCongTac (QueueHandle_t hangDoi) {
 
     for (uint8_t i = 0; i < SO_NGAN; i++) trangThaiDongMo[i] = gpio_get_level(chanNutNhan[i]);
     xTaskCreate(taskDocCongTac, "Task doc nut nhan", 2048, NULL, 4, NULL);
+}
+// Trước deep sleep: bỏ kéo lên, tắt đầu vào để công tắc không tốn điện
+void nguCongTac () {
+    for (uint8_t i = 0; i < SO_NGAN; i++) {
+        gpio_pullup_dis(chanNutNhan[i]);
+        gpio_set_direction(chanNutNhan[i], GPIO_MODE_DISABLE);
+        gpio_hold_en(chanNutNhan[i]);
+    }
 }

@@ -222,13 +222,19 @@ void uiKhoiTao() {
 // F. (2) Hàng nút
 // ===========================================================================
 // Trả về tên nút đang được chọn (để làm dòng gợi ý), "" nếu không có.
-static const char *veHangNut(const ThongTinMan &m, uint8_t tieuDiem, bool laQR) {
+// Nút cần servo (mở ngăn)
+static bool laNutMoNgan(NutId n) {
+    return n == N_NHAN_NGAN || n == N_MO_TAM || n == N_TRA_NGAN || n == N_MO_NGAN;
+}
+
+static const char *veHangNut(const ThongTinMan &m, uint8_t tieuDiem, bool laQR, bool coAdapter) {
     const char *tenDangChon = "";
     for (int i = 0; i < 3; i++) {
         bool coNut = m.nut[i] != N_KHONG;
+        bool tat = (m.tatSan & (1 << i)) || (!coAdapter && laNutMoNgan(m.nut[i]));   // chạy pin: tắt nút mở ngăn
         datTrangThai(nut[i], LV_STATE_USER_2, !coNut);                   // không có -> trong suốt
         datAn(nut[i], !coNut && laQR);              // màn QR hàng nút hẹp: bỏ nút không dùng cho nút còn lại rộng ra
-        datTrangThai(nut[i], LV_STATE_DISABLED, coNut && (m.tatSan & (1 << i)));
+        datTrangThai(nut[i], LV_STATE_DISABLED, coNut && tat);
         if (coNut) {
             datChu(iconNut[i], NUT[m.nut[i]].icon);
             if (tieuDiem == PT_NUT_TRAI + i) tenDangChon = NUT[m.nut[i]].ten;
@@ -273,7 +279,9 @@ static void soanChu(const TrangThaiHeThong &tt, char *td, char *mt, size_t n) { 
     case MAN_KHOI_DONG:
         snprintf(td, n, "Đang khởi động");          snprintf(mt, n, "Vui lòng chờ"); break;
     case MAN_CHINH:
-        snprintf(td, n, "Tủ gửi đồ");               snprintf(mt, n, "Vui lòng chạm thẻ để bắt đầu"); break;
+        snprintf(td, n, "Tủ gửi đồ");
+        snprintf(mt, n, "%s", tt.coNguonAdapter ? "Vui lòng chạm thẻ để bắt đầu" : "Đang mất điện · Tạm ngưng mở ngăn");
+        break;
     case MAN_NGAN_MOI:
         snprintf(td, n, "Thẻ chưa đăng ký");
         snprintf(mt, n, "Vui lòng nhận ngăn %u trong %u giây", k, tt.soGiayConLai); break;
@@ -433,7 +441,7 @@ void uiApDungTrangThai(const TrangThaiHeThong &tt) {
     uint8_t tieuDiem = (tt.nutDangChon < m.soConTro) ? m.conTro[tt.nutDangChon] : (uint8_t)PT_KHONG;
 
     bool laQR = tt.manHinh == MAN_WIFI_QR || tt.manHinh == MAN_MA_MOI_QR;
-    const char *tenNut = veHangNut(m, tieuDiem, laQR);
+    const char *tenNut = veHangNut(m, tieuDiem, laQR, tt.coNguonAdapter);
     veVungChu(tt, tieuDiem, tenNut);
     veCotNgan(tt, m);
     veThanhTrangThai(tt);

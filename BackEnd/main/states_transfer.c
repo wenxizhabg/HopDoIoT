@@ -1,6 +1,7 @@
 #include "states_transfer.h"
 #include <string.h>
 #include "driver/uart.h"
+#include "driver/gpio.h"
 
 
 
@@ -52,6 +53,7 @@ size_t cobsGiaiMa(const uint8_t *dauVao, size_t doDai, uint8_t *dauRa) {
 }
 
 void khoiTaoUart () {
+    gpio_hold_dis(TX_PIN);                              // bỏ giữ chân TX từ lần ngủ trước
     uart_config_t cauHinhUART1 = {
         .baud_rate = 115200,
         .data_bits = UART_DATA_8_BITS,
@@ -90,4 +92,17 @@ void guiQR(const char* chuoiQR) {
     mangGui[doDai++] = 0x00;
 
     uart_write_bytes(CONG_UART, mangGui, doDai);
+}
+
+
+// Trước deep sleep: giữ TX mức cao để không tốn điện qua điện trở kéo lên 10k ở RX ESP phụ
+void nguUart () {
+    uart_wait_tx_done(CONG_UART, pdMS_TO_TICKS(50));   // chờ gửi hết gói cuối
+    gpio_config_t cauHinh = {
+        .pin_bit_mask = 1ULL << TX_PIN,
+        .mode = GPIO_MODE_OUTPUT,
+    };
+    gpio_config(&cauHinh);
+    gpio_set_level(TX_PIN, 1);
+    gpio_hold_en(TX_PIN);
 }

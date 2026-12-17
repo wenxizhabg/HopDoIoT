@@ -1,4 +1,6 @@
 #include <Arduino.h>
+#include <esp_sleep.h>
+#include <driver/gpio.h>
 #include <lvgl.h>
 #include "lgfx_config.hpp"
 #include "states_transfer.h"
@@ -29,6 +31,26 @@ static void datDoSang(uint8_t phanTram) {
     doSangHienTai = phanTram;
     ledcWrite(CHAN_DEN_NEN, (uint32_t)phanTram * ((1u << PHAN_GIAI_DEN) - 1) / 100);
     Serial.printf("Den nen: %u%%\n", phanTram);
+}
+
+#define CHAN_RX 2               // Chân RX để nhận dữ liệu từ ESP chính
+#define CHAN_TX -1              // Không dùng TX để cần khai báo -1 để tránh dùng mặc định
+
+// Ngủ: nhả servo, tắt đèn nền và màn hình. Thức khi RX đổi mức (ESP chính gửi gói lại / có điện lại)
+static void diNgu() {
+    bool rxDangCao = gpio_get_level((gpio_num_t)CHAN_RX);
+    Serial.printf("Mat 3 goi lien tiep -> ngu, thuc khi RX %s\n", rxDangCao ? "xuong thap" : "len cao");
+    servoNhaTatCa();
+    ledcWrite(CHAN_DEN_NEN, 0);
+    manHinh.sleep();                                // màn hình ngủ
+    ledcDetach(CHAN_DEN_NEN);
+    pinMode(CHAN_DEN_NEN, OUTPUT);
+    digitalWrite(CHAN_DEN_NEN, LOW);
+    gpio_hold_en((gpio_num_t)CHAN_DEN_NEN);         // giữ đèn nền tắt
+    gpio_deep_sleep_hold_en();                      // giữ trạng thái chân lúc ngủ
+    esp_sleep_enable_gpio_wakeup_on_hp_periph_powerdown(1ULL << CHAN_RX,
+        rxDangCao ? ESP_GPIO_WAKEUP_GPIO_LOW : ESP_GPIO_WAKEUP_GPIO_HIGH);
+    esp_deep_sleep_start();                         // không quay về
 }
 
 // LVGL không đủ RAM vẽ cả khung (320x240x2 = 150 KB): vẽ từng dải 24 dòng rồi đẩy ra màn
@@ -65,14 +87,11 @@ static void khoiTaoManHinh() {
     uiHienThongBao("Đang khởi động", "Vui lòng chờ");
 }
 
-#define CHAN_RX 2               // Chân RX để nhận dữ liệu từ ESP chính
-#define CHAN_TX -1              // Không dùng TX để cần khai báo -1 để tránh dùng mặc định
 TrangThaiHeThong trangThaiNhan = {0};
 
-// ESP chính gửi 250 ms/gói: quá 1 s không có gói hợp lệ -> coi như mất liên kết, nhả servo
-static const uint32_t MAT_LIEN_KET_MS = 1000;
+// Mất 3 gói liền (750 ms) thì ngủ
+static const uint32_t NGU_SAU_MS = 3 * 250;
 static uint32_t thoiDiemNhanCuoi = 0;
-static bool dangMatLienKet = true;          // chưa nhận gói nào = chưa có liên kết
 // Tên màn và tên thông báo: thứ tự PHẢI khớp enum ManHinh / ThongBao trong BackEnd/main/fsm/fsm.c
 static const char *const TEN_MAN[] = {
     "00 KHOI DONG", "01 MAN CHINH", "02 NGAN MOI", "03 CHO MO CUA", "04 CUA DANG MO",
@@ -114,6 +133,10 @@ static void inTrangThai(const TrangThaiHeThong &tt) {
 }
 
 void setup() {
+    // 0. Bỏ giữ chân đèn nền từ lần ngủ trước
+    gpio_deep_sleep_hold_dis();
+    gpio_hold_dis((gpio_num_t)CHAN_DEN_NEN);
+
     // 1. Cổng USB gốc (USB-Serial-JTAG, /dev/ttyACM0) in log lên máy tính
     Serial.begin(115200);
     Serial.setTxTimeoutMs(0);       // máy tính không mở cổng log thì bỏ log, không để loop() bị kẹt
@@ -127,6 +150,7 @@ void setup() {
     // 4. UART1 (RX = GPIO2) nhận gói tin COBS từ ESP chính
     Serial1.begin(115200, SERIAL_8N1, CHAN_RX, CHAN_TX);
     Serial1.setTimeout(50);
+    thoiDiemNhanCuoi = millis();                    // mốc đếm mất gói
 }
 
 // Có thao tác / sự kiện không: trạng thái mới KHÁC trạng thái cũ (xoay, nhấn, thẻ, cửa, nguồn...).
@@ -171,12 +195,8 @@ void loop() {
         servoDatTrangThai(trangThaiNhan.nganDangKhoa);
         uiApDungTrangThai(trangThaiNhan);
         thoiDiemNhanCuoi = millis();
-        if (dangMatLienKet) { dangMatLienKet = false; Serial.println("Lien ket: da ket noi"); }
-    } else if (!dangMatLienKet && millis() - thoiDiemNhanCuoi > MAT_LIEN_KET_MS) {
-        dangMatLienKet = true;
-        Serial.println("Lien ket: MAT (qua 1 s khong co goi) -> nha ca 3 servo");
-        servoNhaTatCa();
-        uiHienThongBao("Đang kết nối lại", "Vui lòng chờ");
+    } else if (millis() - thoiDiemNhanCuoi > NGU_SAU_MS) {
+        diNgu();                                    // không quay về
     }
     servoXuLy();            // đổi từng servo một, cách nhau 250 ms
     datDoSang(millis() - thoiDiemThaoTacCuoi >= GIAM_SANG_SAU_MS ? SANG_CHO : SANG_BINH_THUONG);

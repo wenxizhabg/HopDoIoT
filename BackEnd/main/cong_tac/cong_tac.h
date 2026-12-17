@@ -5,3 +5,4 @@
 
 void khoiTaoCongTac (QueueHandle_t hangDoi);
 bool docMucCongTac (uint8_t chiSoNgan);
+void nguCongTac ();             // trước deep sleep: công tắc không tốn điện
