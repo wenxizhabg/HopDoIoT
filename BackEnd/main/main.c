@@ -1,6 +1,7 @@
 #include "cong_tac/cong_tac.h"
 #include "freertos/idf_additions.h"
 #include "fsm/fsm.h"
+#include "mang/mang.h"
 #include "nguon_adapter/nguon_adapter.h"
 #include "pn532/pn532.h"
 #include "rotary_encoder/rotary_encoder.h"
@@ -21,7 +22,11 @@ void app_main(void) {
     khoiTaoUart();
     khoiTaoFSM(hangDoiSuKien, mucCongTacBanDau, docNguonAdapter());
 
-    // 3. Các đầu vào thao tác; PN532 để cuối (đánh thức nó có thể mất vài giây)
+    // 3. Mạng: Wi-Fi đã lưu trong RTC RAM thì tự kết nối rồi lấy giờ SNTP (khởi động hay thức dậy đều vậy).
+    //    Đặt trước encoder: nút Quản trị có thể bật cấp Wi-Fi, cần mạng khởi tạo xong.
+    khoiTaoMang(hangDoiSuKien);
+
+    // 4. Các đầu vào thao tác; PN532 để cuối (đánh thức nó có thể mất vài giây)
     khoiTaoEncoder(hangDoiSuKien);
     khoiTaoPN532(hangDoiSuKien);
 }

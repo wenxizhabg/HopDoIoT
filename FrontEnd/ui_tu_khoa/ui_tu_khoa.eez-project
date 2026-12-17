@@ -223,7 +223,7 @@
                   "left": 60,
                   "top": 4,
                   "width": 200,
-                  "height": 18,
+                  "height": 16,
                   "customInputs": [],
                   "customOutputs": [],
                   "style": {
@@ -458,7 +458,7 @@
                               "left": 0,
                               "top": 0,
                               "width": 100,
-                              "height": 25,
+                              "height": 31,
                               "customInputs": [],
                               "customOutputs": [],
                               "style": {
@@ -513,7 +513,7 @@
                               "left": 0,
                               "top": 0,
                               "width": 100,
-                              "height": 36,
+                              "height": 46,
                               "customInputs": [],
                               "customOutputs": [],
                               "style": {
@@ -615,8 +615,8 @@
                                       "type": "LVGLLabelWidget",
                                       "left": 0,
                                       "top": 0,
-                                      "width": 10,
-                                      "height": 25,
+                                      "width": 12,
+                                      "height": 31,
                                       "customInputs": [],
                                       "customOutputs": [],
                                       "style": {
@@ -739,8 +739,8 @@
                                       "type": "LVGLLabelWidget",
                                       "left": 0,
                                       "top": 0,
-                                      "width": 10,
-                                      "height": 25,
+                                      "width": 12,
+                                      "height": 31,
                                       "customInputs": [],
                                       "customOutputs": [],
                                       "style": {
@@ -863,8 +863,8 @@
                                       "type": "LVGLLabelWidget",
                                       "left": 0,
                                       "top": 0,
-                                      "width": 10,
-                                      "height": 25,
+                                      "width": 12,
+                                      "height": 31,
                                       "customInputs": [],
                                       "customOutputs": [],
                                       "style": {
@@ -987,8 +987,8 @@
                                       "type": "LVGLLabelWidget",
                                       "left": 0,
                                       "top": 0,
-                                      "width": 10,
-                                      "height": 25,
+                                      "width": 12,
+                                      "height": 31,
                                       "customInputs": [],
                                       "customOutputs": [],
                                       "style": {
@@ -1111,8 +1111,8 @@
                                       "type": "LVGLLabelWidget",
                                       "left": 0,
                                       "top": 0,
-                                      "width": 10,
-                                      "height": 25,
+                                      "width": 12,
+                                      "height": 31,
                                       "customInputs": [],
                                       "customOutputs": [],
                                       "style": {
@@ -1235,8 +1235,8 @@
                                       "type": "LVGLLabelWidget",
                                       "left": 0,
                                       "top": 0,
-                                      "width": 10,
-                                      "height": 25,
+                                      "width": 12,
+                                      "height": 31,
                                       "customInputs": [],
                                       "customOutputs": [],
                                       "style": {
@@ -1468,7 +1468,7 @@
                           "left": 0,
                           "top": 0,
                           "width": 100,
-                          "height": 36,
+                          "height": 23,
                           "customInputs": [],
                           "customOutputs": [],
                           "style": {
@@ -1610,7 +1610,7 @@
                               "left": 0,
                               "top": 0,
                               "width": 16,
-                              "height": 25,
+                              "height": 31,
                               "customInputs": [],
                               "customOutputs": [],
                               "style": {
@@ -1866,7 +1866,7 @@
                               "left": 0,
                               "top": 0,
                               "width": 16,
-                              "height": 25,
+                              "height": 31,
                               "customInputs": [],
                               "customOutputs": [],
                               "style": {
@@ -2122,7 +2122,7 @@
                               "left": 0,
                               "top": 0,
                               "width": 16,
-                              "height": 25,
+                              "height": 31,
                               "customInputs": [],
                               "customOutputs": [],
                               "style": {
@@ -2479,8 +2479,8 @@
                           "type": "LVGLLabelWidget",
                           "left": 0,
                           "top": 0,
-                          "width": 58,
-                          "height": 18,
+                          "width": 32,
+                          "height": 29,
                           "customInputs": [],
                           "customOutputs": [],
                           "style": {
@@ -2613,8 +2613,8 @@
                           "type": "LVGLLabelWidget",
                           "left": 0,
                           "top": 0,
-                          "width": 81,
-                          "height": 18,
+                          "width": 32,
+                          "height": 29,
                           "customInputs": [],
                           "customOutputs": [],
                           "style": {
@@ -2747,8 +2747,8 @@
                           "type": "LVGLLabelWidget",
                           "left": 0,
                           "top": 0,
-                          "width": 60,
-                          "height": 18,
+                          "width": 32,
+                          "height": 29,
                           "customInputs": [],
                           "customOutputs": [],
                           "style": {
@@ -3174,6 +3174,15 @@
       "objID": "83f4e49b-9c21-41ac-9147-c9b80bf7e66b",
       "name": "slot_lock_open_right",
       "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABwAAAAcCAYAAAByDd+UAAAWfmNhQlgAABZ+anVtYgAAAB5qdW1kYzJwYQARABCAAACqADibcQNjMnBhAAAAFlhqdW1iAAAAR2p1bWRjMm1hABEAEIAAAKoAOJtxA3VybjpjMnBhOmJhN2IwMDg3LWVlNzAtNDRhNS05ZDM1LTdjOTJiZTU0OGQyYgAAAAOTanVtYgAAAClqdW1kYzJhcwARABCAAACqADibcQNjMnBhLmFzc2VydGlvbnMAAAAAuGp1bWIAAABEanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5pbmdyZWRpZW50LnYzAAAAABhjMnNoB66gAVcoXATM5h/ZGGazJAAAAGxjYm9yo2lkYzpmb3JtYXRpaW1hZ2UvcG5namluc3RhbmNlSUR4LHhtcDppaWQ6NmYyMmM3OWEtODE4NS00N2QxLWE2NzItYjY2YzJlZTNiZjE4bHJlbGF0aW9uc2hpcGhwYXJlbnRPZgAAAeJqdW1iAAAAQWp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuYWN0aW9ucy52MgAAAAAYYzJzaAamOWXIfPtXk9IimeAGmW4AAAGZY2JvcqJnYWN0aW9uc4KiZmFjdGlvbmtjMnBhLm9wZW5lZGpwYXJhbWV0ZXJzoWtpbmdyZWRpZW50c4GiY3VybHgtc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5pbmdyZWRpZW50LnYzZGhhc2hYIDUbMRrkLwtVV5rj2Z6t23eTyGVoaYqXGBCRaaagXvAspGZhY3Rpb254HWNvbS5hbnRocm9waWMuY2xhdWRlLnByb3ZpZGVkanBhcmFtZXRlcnOheB9jb20uYW50aHJvcGljLm9yaWdpbi1jb25maWRlbmNlZ3Vua25vd25rZGVzY3JpcHRpb254ZkNsYXVkZSBwcm92aWRlZCB0aGlzIGZpbGUgYXQgdGhlIHJlcXVlc3Qgb2YgYSB1c2VyIGFuZCBtYXkgaGF2ZSBjcmVhdGVkIG9yIG1vZGlmaWVkIHRoZSBmaWxlIGNvbnRlbnRzLm1zb2Z0d2FyZUFnZW50oWRuYW1lZkNsYXVkZXJhbGxBY3Rpb25zSW5jbHVkZWT1AAAAyGp1bWIAAABAanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5oYXNoLmRhdGEAAAAAGGMyc2g0tefuPQzhRJjEenS9n5hSAAAAgGNib3KlY2FsZ2ZzaGEyNTZjcGFkTQAAAAAAAAAAAAAAAABkaGFzaFggRep4PmVyqI3rqliGmTKA7I40PY4wQnbjyYgEKDufS4VkbmFtZW5qdW1iZiBtYW5pZmVzdGpleGNsdXNpb25zgaJlc3RhcnQYIWZsZW5ndGgZFooAAAI+anVtYgAAACdqdW1kYzJjbAARABCAAACqADibcQNjMnBhLmNsYWltLnYyAAAAAg9jYm9ypWNhbGdmc2hhMjU2aXNpZ25hdHVyZXhNc2VsZiNqdW1iZj0vYzJwYS91cm46YzJwYTpiYTdiMDA4Ny1lZTcwLTQ0YTUtOWQzNS03YzkyYmU1NDhkMmIvYzJwYS5zaWduYXR1cmVqaW5zdGFuY2VJRHgseG1wOmlpZDo3ZTFhZjBjMy05OTE1LTQ3OGEtODM3My04OTU0MzU3Y2VjMTlyY3JlYXRlZF9hc3NlcnRpb25zg6JjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggNRsxGuQvC1VXmuPZnq3bd5PIZWhpipcYEJFppqBe8CyiY3VybHgqc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5hY3Rpb25zLnYyZGhhc2hYIAtbs82eyJyiVftcUsOIdGcRVsy6BkXp33TrcespbRs2omN1cmx4KXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaGFzaC5kYXRhZGhhc2hYILVe5H2FZoZNZaurqTz1/pHGPN3/eNC0b9nupxvseNuSdGNsYWltX2dlbmVyYXRvcl9pbmZvo2RuYW1lb0FudGhyb3BpYyBGaWxlc2d2ZXJzaW9uZTEuMC4wa3NwZWNWZXJzaW9uZTIuNC4wAAAQOGp1bWIAAAAoanVtZGMyY3MAEQAQgAAAqgA4m3EDYzJwYS5zaWduYXR1cmUAAAAQCGNib3LShFkCEqIBJhghWQIKMIICBjCCAY2gAwIBAgIUQOWgCu7COdC+uIP6BkIFPWdVEwAwCgYIKoZIzj0EAwMwSTEXMBUGA1UEChMOQW50aHJvcGljLCBQQkMxLjAsBgNVBAMTJUFudGhyb3BpYyBDb250ZW50IENyZWRlbnRpYWxzIFJvb3QgQ0EwHhcNMjYwODA3MTg0MzU2WhcNMjgwODA2MTk0MzU2WjBEMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEpMCcGA1UEAxMgQW50aHJvcGljIENsYXVkZSBDb250ZW50IFNpZ25pbmcwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASYegpry1AYBRTVNL1CpTlbROnY3dey+UrsF9C3phYrATN3ZHf93Mo8RQN0KOUuOn19P4oWNFWe5n2/She9N7eTo1gwVjAOBgNVHQ8BAf8EBAMCB4AwFQYDVR0lBA4wDAYKKwYBBAGD6F4CATAMBgNVHRMBAf8EAjAAMB8GA1UdIwQYMBaAFM5R4gSBTmRbI/jjxM+aPpzB11zCMAoGCCqGSM49BAMDA2cAMGQCMDFzHRSeAXrSy1WOzkbhPZ6Km2wGTmZ/2gK18k8BQGXyqz88Rdrz6CTX9flAnYNVxgIwcF9c3fVhqmJKpi+UhasNUMko69cyX6STPfta3Q8EjyzDjzoyrol46FP6VFHhvUcJoWNwYWRZDZ4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2WEBfIc6b2SJQ0jQpAyBhs4u4yW1ctPww5Y4j10dIzQbySZKjErVg8lUDerH47z/PJblBcfJ8e+pT9Qu01yYV6yuL/D1xYwAAAAZiS0dEAP8A/wD/oL2nkwAAAdZJREFUSInVlj1rFFEUhp9zWbJ+kMCCaOkaB2Rm7gRMLyhWClZW9vkDah8hP0EEK0vBWowIopWVRcTZTLJrCstAgo0ERNm5r8WuHyQryeyOgX2r4Zx732fOvWfmXjhmWV1G7Xb7xOzs6SVJN8DOgb5KeluWetztdr/UCvTeXwStgi4Nbb+BTg7TO5LdLoriHYCbFBZF0RyEVwOYPWk0woX19eJUvx/OmNkDoGWm1SzL5idlAZBl6bL3ibxPHo7Kp2m85H2iNE2eUseSep98ALxkraIo9kYMMe+TLeBsHG+0GpMCgfPA1j9gAJLsrplu7u5enbxnvE/2vE/eH3X8xE1TVSNLXFiIF0Pgupk79IUkrQA7ZvboTywE53iT55trhwKzLJuXyg2gOV4Nv/XduTLO897nv4MHKgghXK4BBtAsy8bi/uABoHOqbV9HeR1700wFcFuye2Z2H9iuOrnqn+aHc+W1PO/1GHT0S6n8CMwc1aBShWYUv2AAnU6na0ZRxaMSUKI9OI4GiqJoTqJdxaPqkraazZkXWRavAIRgy0DrfwIx44pkr4fPlTUVn8WUA0OwT4Bq8JbkevuDI7c9TdM7zoVbko11BTFTPwSeF8Xms3HmT7d+AlQsov6Fv9mVAAAAAElFTkSuQmCC",
+      "bpp": 16,
+      "alwaysBuild": false,
+      "lvglBinaryOutputFormat": 3,
+      "lvglDither": false
+    },
+    {
+      "objID": "d1e2057d-19df-415b-8724-51ff5d18169e",
+      "name": "sb_wifi_question",
+      "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABQAAAAUCAYAAACNiR0NAAAABmJLR0QA/wD/AP+gvaeTAAABRUlEQVQ4jeWRvyvEcRjH389F3eAyGXTJcoNFukUM6uIv8BcgxaIMFlkZ3A2shlsomc2SwWC6nVw44epSukWH4WV51Kdv9/X9yiRPferT+9fzfJ6P9O/K4ghgRNKMpLykQYebkh4lnZrZZWI60AdsAHWSq+7avriwZaDVxdgBGn46XfgWsBQGZYGDiKgGrAKFLo0LztUinn0gK6AItB28A2aB2N0GwebahnvbQNGcnJS0LmnRzJ4d65U0JakkaUhSRtKTpHNJJ2b24boBSVVJ22Z2Edd9Drj95kOawELSK77C9iLmd3/WPfDmWBXIpw2c8H3cAPNALuBywLTfx4Fj4BAYTgodA/oTNLvACnAG7KSaNpiqDFTCaZ0bBR6A0k8CK8E+yxHuCFgLsUzq5O51LekqBHpSmDYl4fetCPci6fWXQ/31+gSeFqxJyQyC5QAAAABJRU5ErkJggg==",
       "bpp": 16,
       "alwaysBuild": false,
       "lvglBinaryOutputFormat": 3,

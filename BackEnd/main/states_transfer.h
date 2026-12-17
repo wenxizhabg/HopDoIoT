@@ -4,14 +4,15 @@
 #define CONG_UART UART_NUM_1
 #define TX_PIN 21
 
-// Byte đầu tiên của mỗi gói cho biết loại gói (sau này thêm QR = 0x02)
-#define LOAI_GOI_TRANG_THAI 0x01
+// Byte đầu tiên của mỗi gói cho biết loại gói
+#define LOAI_GOI_TRANG_THAI 0x01    // [0x01] [struct TrangThaiHeThong]
+#define LOAI_GOI_QR         0x02    // [0x02] [chuỗi JSON QR cấp Wi-Fi, không có '\0'] - chỉ gửi ở màn WIFI QR
 
 #define SO_O_MA         6       // mã quản trị 6 số
 #define O_CHUA_NHAP     0xFF    // maDangNhap[i]: ô chưa nhập số nào
 
 typedef struct {
-    uint8_t manHinh;                // ManHinh 0..10 (theo luong_giao_dien.txt)
+    uint8_t manHinh;                // ManHinh 0..11 (theo luong_giao_dien.txt)
     uint8_t thongBao;               // trường hợp của màn 05 THÔNG BÁO
     uint8_t nganDangThaoTac;        // k: 0..2
     uint8_t nutDangChon;            // vị trí con trỏ trên màn
@@ -22,10 +23,14 @@ typedef struct {
     bool    coNguonAdapter;         // true = có adapter, false = chạy pin
     uint8_t maDangNhap[SO_O_MA];    // màn 07: 0..9 hoặc O_CHUA_NHAP
     bool    dangSuaO;               // màn 07: true = ô ở con trỏ đang sửa (hiện số thật)
+    uint8_t trangThaiMang;          // 0 = mất Wi-Fi, 1 = có Wi-Fi chưa có giờ, 2 = đủ (Wi-Fi + giờ)
+    uint8_t gio, phut;              // giờ hiện tại (UTC+7); gio = 0xFF: chưa từng có giờ
+    uint8_t loiCapWifi;             // màn WIFI QR: 0 = chưa lỗi, 1 = sai mật khẩu, 2 = không thấy mạng
 } TrangThaiHeThong;
 
 size_t cobsMaHoa(const uint8_t *dauVao, size_t doDai, uint8_t *dauRa);
 size_t cobsGiaiMa(const uint8_t *dauVao, size_t doDai, uint8_t *dauRa);
 
 void khoiTaoUart ();
+void guiQR(const char* chuoiQR);
 void guiTrangThai(TrangThaiHeThong trangThai);

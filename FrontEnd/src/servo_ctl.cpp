@@ -16,9 +16,10 @@ enum LenhServo : uint8_t {
 // ---------------- Phần cứng (theo sơ đồ) ----------------
 static const uint8_t CHAN[3] = {10, 0, 1};   // servo ngăn 1 / 2 / 3
 
-// Kênh LEDC chọn tay. Arduino-ESP32 gán timer = (kênh / 2) % 4:
-//   kênh 0, 1 -> timer 0 ; kênh 2 -> timer 1   (cùng 50 Hz, 14 bit)
-// Hai tần số khác nhau KHÔNG được dùng chung một timer.
+// Kênh LEDC chọn tay: mỗi servo một kênh riêng (kênh = duty riêng, chung kênh = chạy chung).
+// Timer do Arduino-ESP32 (core 3.x) tự chọn: kênh cùng tần số + độ phân giải dùng chung
+// một timer, nên 3 servo (50 Hz, 14 bit) chung 1 timer; đèn nền (5 kHz, kênh 4) được
+// xếp sang timer khác. Hai tần số khác nhau KHÔNG thể dùng chung một timer.
 static const uint8_t  KENH[3] = {0, 1, 2};
 static const uint32_t TAN_SO = 50;           // chu kỳ 20 ms
 static const uint8_t  DO_PHAN_GIAI = 14;     // 16384 bước -> ~1.2 us mỗi bước

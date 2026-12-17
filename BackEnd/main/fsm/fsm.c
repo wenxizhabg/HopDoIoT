@@ -5,17 +5,19 @@
 #include "su_kien.h"
 #include "states_transfer.h"
 #include "pn532/pn532.h"
+#include "mang/mang.h"
 #include "esp_attr.h"
 #include "esp_sleep.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 // =====================================================================
 // 1. HẰNG SỐ
 // =====================================================================
 #define SO_NGAN     3
-#define SO_MAN_HINH 11
+#define SO_MAN_HINH 12
 #define MUC_CUA_MO  0       // mức công tắc khi cửa MỞ: đóng = 1, mở = 0
 #define THOI_GIAN_CHO_NGU   30000   // ms: thời gian timeout để chuyển vào deep sleep
 #define THOI_GIAN_KHOA_SAU_DONG 3000    // ms: ngăn mở lúc khởi động, cửa đóng yên đủ lâu thì tự khóa
@@ -29,6 +31,7 @@ typedef enum {
     MAN_KHOI_DONG,          MAN_CHINH,      MAN_NGAN_MOI,   MAN_CHO_MO_CUA,
     MAN_CUA_DANG_MO,        MAN_THONG_BAO,  MAN_THE_DA_DK,
     MAN_NHAP_MA,            MAN_QUAN_TRI,   MAN_CHON_NGAN,  MAN_QUAN_LY_NGAN,
+    MAN_WIFI_QR,
 } ManHinh;
 
 // Trường hợp hiển thị ở màn THÔNG BÁO
@@ -41,6 +44,7 @@ typedef enum {
     TB_SAI_MA,              // sai mã quản trị
     TB_QUAN_TRI_DA_KHOA,    // quản trị mở ngăn xong, đã khóa lại
     TB_DA_THU_HOI,          // quản trị thu hồi ngăn
+    TB_DA_KET_NOI_WIFI,     // cấp Wi-Fi xong (giờ SNTP tự lấy sau, icon wifi báo)
 } ThongBao;
 
 // Lý do ngăn được mở khóa (vào màn CHỜ MỞ CỬA)
@@ -58,12 +62,14 @@ static const uint8_t soNutCuaMan [SO_MAN_HINH] = {
     [MAN_CHINH] = 1, [MAN_NGAN_MOI] = 2, [MAN_CHO_MO_CUA] = 1, [MAN_THE_DA_DK] = 3,
     [MAN_NHAP_MA] = 8,          // [Quay lại] [ô1..ô6] [Xác nhận]
     [MAN_QUAN_TRI] = 3, [MAN_CHON_NGAN] = 4, [MAN_QUAN_LY_NGAN] = 3,     // CHỌN NGĂN: [Quay lại] [ô ngăn 1..3]
+    [MAN_WIFI_QR] = 1,          // [Quay lại]
 };
 
-static const uint16_t thoiGianChoCuaMan [SO_MAN_HINH] = {
+static const uint32_t thoiGianChoCuaMan [SO_MAN_HINH] = {
     [MAN_NGAN_MOI] = 15000, [MAN_CHO_MO_CUA] = 10000,
     [MAN_THONG_BAO] = 3000, [MAN_THE_DA_DK] = 10000,
     [MAN_NHAP_MA] = 30000,  [MAN_QUAN_TRI] = 30000,     [MAN_CHON_NGAN] = 30000,   [MAN_QUAN_LY_NGAN] = 30000,
+    [MAN_WIFI_QR] = 180000,
 };
 
 // =====================================================================
@@ -96,6 +102,9 @@ static TickType_t thoiDiemSuKienMoiNhatXuatHien;             // lúc nhận sự
 static const uint8_t MA_QUAN_TRI [SO_O_MA] = {0, 0, 0, 0, 0, 0};   // mã quản trị mặc định
 static uint8_t maDangNhap [SO_O_MA];               // 6 số đang nhập ở màn NHẬP MÃ
 static bool dangSuaO;                              // màn NHẬP MÃ: true = xoay đổi số của ô đang chọn
+
+// Mạng
+static uint8_t loiCapWifi;                         // màn WIFI QR: lý do lỗi lần cấp gần nhất (LOI_WIFI_...)
 
 // Servo
 static bool nganDangKhoa [SO_NGAN];                // ĐẦU RA: servo Lock/Unlock, chỉ khoaNgan() ghi; khởi động theo cửa
@@ -202,6 +211,17 @@ static bool laThongBaoCuaQuanTri (SuKien* suKien) {
 // [ĐIỀU KIỆN] Thông báo của quản trị và cửa ngăn đang thao tác đang đóng (khóa rồi về QUẢN TRỊ).
 static bool laThongBaoCuaQuanTriVaCuaDong (SuKien* suKien) {
     return laThongBaoCuaQuanTri(suKien) && cuaNganDangThaoTacDangDong(suKien);
+}
+
+// ---- Mạng ----
+// [ĐIỀU KIỆN] Có Wi-Fi và giờ SNTP còn mới -> Quản trị đi nhập mã; không thì đi cấp Wi-Fi.
+static bool laMangDu (SuKien* suKien) {
+    return layTrangThaiMang() == MANG_DU;
+}
+
+// [ĐIỀU KIỆN] Thông báo đang hiện là kết quả cấp Wi-Fi (không dính tới ngăn nào).
+static bool laThongBaoMang (SuKien* suKien) {
+    return thongBao == TB_DA_KET_NOI_WIFI;
 }
 
 // =====================================================================
@@ -318,6 +338,27 @@ static void thuHoiNgan (SuKien* suKien) {
     thongBao = TB_DA_THU_HOI;
 }
 
+// ---- Mạng ----
+// [HÀNH ĐỘNG] Vào màn WIFI QR: bật BLE cấp Wi-Fi, chưa có lỗi.
+static void batDauCapWifiTuFSM (SuKien* suKien) {
+    loiCapWifi = LOI_WIFI_KHONG;
+    batDauCapWifi();
+}
+
+// [HÀNH ĐỘNG] Rời màn WIFI QR khi chưa cấp xong (Quay lại / hết giờ): tắt BLE, Wi-Fi cũ giữ nguyên.
+static void dungCapWifiTuFSM (SuKien* suKien) {
+    dungCapWifi();
+}
+
+// [HÀNH ĐỘNG] Wi-Fi điện thoại gửi không vào được: ghi lý do để màn QR hiện, chờ gửi lại.
+static void ghiLoiCapWifi (SuKien* suKien) {
+    loiCapWifi = suKien->loiCapWifi;
+}
+
+static void thongBaoDaKetNoiWifi (SuKien* suKien) {
+    thongBao = TB_DA_KET_NOI_WIFI;
+}
+
 // =====================================================================
 // 8. BẢNG ĐIỀU HƯỚNG (xếp theo thứ tự màn, giống luong_giao_dien.txt)
 // =====================================================================
@@ -336,7 +377,8 @@ static const DieuHuong bangDieuHuong [] = {
     {MAN_CHINH,     SU_KIEN_THE,    laUIDDaLienKet,     chonNganDangThaoTacTheoUIDTrongSuKien,      MAN_THE_DA_DK},
     {MAN_CHINH,     SU_KIEN_THE,    conNganTrong,       chonNganDangThaoTacChoUIDMoi,               MAN_NGAN_MOI},
     {MAN_CHINH,     SU_KIEN_THE,    dieuKienLuonDung,   thongBaoTuDay,                              MAN_THONG_BAO},
-    {MAN_CHINH,     SU_KIEN_NHAN,   dieuKienLuonDung,   batDauNhapMa,                               MAN_NHAP_MA},   // nút duy nhất: Quản trị
+    {MAN_CHINH,     SU_KIEN_NHAN,   laMangDu,           batDauNhapMa,                               MAN_NHAP_MA},   // nút duy nhất: Quản trị
+    {MAN_CHINH,     SU_KIEN_NHAN,   dieuKienLuonDung,   batDauCapWifiTuFSM,                         MAN_WIFI_QR},   // mất Wi-Fi / mất giờ: cấp Wi-Fi
 
 //  ---- 02 NGĂN MỚI: [Quay lại] [Nhận ngăn] ----
     {MAN_NGAN_MOI,  SU_KIEN_NHAN,   dangChonNutTrai,    hanhDongKhongLamGi,                         MAN_CHINH},
@@ -352,6 +394,7 @@ static const DieuHuong bangDieuHuong [] = {
     {MAN_CUA_DANG_MO,SU_KIEN_NGAN,  laCuaNganDangThaoTacDong,   hoanTatThaoTac,                     MAN_THONG_BAO},
 
 //  ---- 05 THÔNG BÁO: hết 3 s mà cửa đang đóng thì khóa rồi rời màn (cửa mở -> chờ đóng lại đủ 3 s) ----
+    {MAN_THONG_BAO,SU_KIEN_HET_GIO, laThongBaoMang,                 hanhDongKhongLamGi,             MAN_CHINH},     // thông báo mạng: không đụng ngăn
     {MAN_THONG_BAO,SU_KIEN_HET_GIO, laThongBaoCuaQuanTriVaCuaDong,  khoaNganDangThaoTac,            MAN_QUAN_TRI},
     {MAN_THONG_BAO,SU_KIEN_HET_GIO, cuaNganDangThaoTacDangDong,     khoaNganDangThaoTac,            MAN_CHINH},
 
@@ -383,6 +426,13 @@ static const DieuHuong bangDieuHuong [] = {
     {MAN_QUAN_LY_NGAN,SU_KIEN_NHAN, dangChonNutGiua,    moKhoaNganDeQuanTri,                        MAN_CHO_MO_CUA},
     {MAN_QUAN_LY_NGAN,SU_KIEN_NHAN, dangChonNutPhai,    thuHoiNgan,                                 MAN_THONG_BAO},
     {MAN_QUAN_LY_NGAN,SU_KIEN_HET_GIO,dieuKienLuonDung, hanhDongKhongLamGi,                         MAN_CHINH},
+
+//  ---- 11 WIFI QR: [Quay lại], điện thoại quét QR để cấp Wi-Fi qua BLE ----
+    {MAN_WIFI_QR,   SU_KIEN_NHAN,   dangChonNutTrai,    dungCapWifiTuFSM,                           MAN_CHINH},
+    {MAN_WIFI_QR,   SU_KIEN_CAP_WIFI_LOI,dieuKienLuonDung, ghiLoiCapWifi,                           MAN_WIFI_QR},   // ở lại, hiện lý do, chờ gửi lại
+    {MAN_WIFI_QR,   SU_KIEN_CAP_WIFI_XONG,dieuKienLuonDung, thongBaoDaKetNoiWifi,                     MAN_THONG_BAO},      // BLE tự tắt
+    {MAN_WIFI_QR,   SU_KIEN_HET_GIO,dieuKienLuonDung,   dungCapWifiTuFSM,                           MAN_CHINH},
+
 };
 #define SO_LENH_DIEU_HUONG (sizeof(bangDieuHuong)/sizeof(bangDieuHuong[0]))
 
@@ -445,7 +495,7 @@ static void xuLySuKien (SuKien* suKien) {
 
 // Hết thời gian chờ của màn hiện tại -> tạo sự kiện HẾT GIỜ, xử lý như sự kiện thường
 static void kiemTraThoiGian () {
-    uint16_t thoiGianCho = thoiGianChoCuaMan[manHinh];
+    uint32_t thoiGianCho = thoiGianChoCuaMan[manHinh];
     if (thoiGianCho == 0) return;                                   // màn không hết giờ
     if (xTaskGetTickCount() - thoiDiemVaoMan >= pdMS_TO_TICKS(thoiGianCho)) {
         SuKien suKienHetGio = { .loaiSuKien = SU_KIEN_HET_GIO };
@@ -471,6 +521,9 @@ static void guiTrangThaiChoEspPhu () {
         .nutDangChon     = nutDangChon,
         .coNguonAdapter  = coNguonAdapter,
         .dangSuaO        = dangSuaO,
+        .trangThaiMang   = layTrangThaiMang(),
+        .gio             = 0xFF,
+        .loiCapWifi      = loiCapWifi,
     };
     memcpy(trangThai.maDangNhap, maDangNhap, SO_O_MA);
 
@@ -478,6 +531,14 @@ static void guiTrangThaiChoEspPhu () {
     uint32_t thoiGianCho = thoiGianChoCuaMan[manHinh];
     uint32_t daQua = pdTICKS_TO_MS(xTaskGetTickCount() - thoiDiemVaoMan);
     if (thoiGianCho > daQua) trangThai.soGiayConLai = (thoiGianCho - daQua + 999) / 1000;
+
+    time_t bayGio = time(NULL);
+    if (bayGio > 1700000000) {                      // đồng hồ đã được SNTP chỉnh (sau năm 2023); RTC giữ giờ qua deep sleep
+        struct tm gio;
+        localtime_r(&bayGio, &gio);
+        trangThai.gio = gio.tm_hour;
+        trangThai.phut = gio.tm_min;
+    }
 
     for (uint8_t i = 0; i < SO_NGAN; i++) {
         trangThai.nganDaLienKet[i] = memcmp(UIDCuaNgan[i], UIDCuaNganTrong, DO_DAI_UID) != 0;
@@ -490,6 +551,7 @@ static void guiTrangThaiChoEspPhu () {
     if (!daDoi && !denHan) return;
 
     guiTrangThai(trangThai);
+    if (manHinh == MAN_WIFI_QR) guiQR(layChuoiQR());   // ESP phụ vẽ QR; gửi kèm mỗi lần để nó khởi động lại vẫn có
     daGui = trangThai;
     thoiDiemGuiCuoi = xTaskGetTickCount();
 }
@@ -510,6 +572,7 @@ static void diNgu () {
 
 // Chạy pin và đã đủ THOI_GIAN_CHO_NGU không có tác động -> ngủ
 static void kiemTraDiNgu () {
+    if (manHinh == MAN_WIFI_QR) return;    // đang cấp Wi-Fi: không ngủ
     if (!coNguonAdapter && xTaskGetTickCount() - thoiDiemSuKienMoiNhatXuatHien >= pdMS_TO_TICKS(THOI_GIAN_CHO_NGU)) {
         diNgu();
     }
@@ -540,8 +603,8 @@ static void taskFSM (void*) {
     chuyenMan(MAN_CHINH);
     while (1) {
         if (xQueueReceive(hangDoiSuKien, &suKien, pdMS_TO_TICKS(100)) == pdTRUE) {
-            printf("Da co su kien \n");
-            thoiDiemSuKienMoiNhatXuatHien = xTaskGetTickCount();              // mọi sự kiện đều tính là tác động
+            // sự kiện mạng (SNTP mỗi phút...) không phải người thao tác -> không tính để hoãn ngủ
+            if (suKien.loaiSuKien < SU_KIEN_CAP_WIFI_XONG) thoiDiemSuKienMoiNhatXuatHien = xTaskGetTickCount();
             xuLySuKien(&suKien);
         }
         kiemTraThoiGian();

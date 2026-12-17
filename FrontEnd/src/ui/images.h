@@ -15,6 +15,7 @@ extern const lv_img_dsc_t img_slot_folder;
 extern const lv_img_dsc_t img_slot_folder_open;
 extern const lv_img_dsc_t img_slot_lock;
 extern const lv_img_dsc_t img_slot_lock_open_right;
+extern const lv_img_dsc_t img_sb_wifi_question;
 
 #ifndef EXT_IMG_DESC_T
 #define EXT_IMG_DESC_T
@@ -24,7 +25,7 @@ typedef struct _ext_img_desc_t {
 } ext_img_desc_t;
 #endif
 
-extern const ext_img_desc_t images[8];
+extern const ext_img_desc_t images[9];
 
 #ifdef __cplusplus
 }

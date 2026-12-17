@@ -77,9 +77,11 @@ static bool dangMatLienKet = true;          // chưa nhận gói nào = chưa c�
 static const char *const TEN_MAN[] = {
     "00 KHOI DONG", "01 MAN CHINH", "02 NGAN MOI", "03 CHO MO CUA", "04 CUA DANG MO",
     "05 THONG BAO", "06 THE DA DK", "07 NHAP MA", "08 QUAN TRI", "09 CHON NGAN", "10 QUAN LY NGAN",
+    "11 WIFI QR",
 };
 static const char *const TEN_THONG_BAO[] = {
     "TU DAY", "DA GUI", "MO TAM", "DA TRA", "HET GIO", "SAI MA", "QUAN TRI DA KHOA", "DA THU HOI",
+    "DA KET NOI WIFI",
 };
 #define SO_PHAN_TU(mang) (sizeof(mang) / sizeof(mang[0]))
 
@@ -94,6 +96,9 @@ static void inTrangThai(const TrangThaiHeThong &tt) {
     }
     Serial.printf(" | tro %u | k %d | N %us | %s |", tt.nutDangChon, tt.nganDangThaoTac + 1,
                   tt.soGiayConLai, tt.coNguonAdapter ? "ADAPTER" : "PIN");
+    static const char *const TEN_MANG[] = { "WIFI MAT", "WIFI ?", "WIFI OK" };
+    Serial.printf(" %s %02u:%02u loiWifi %u |", tt.trangThaiMang < 3 ? TEN_MANG[tt.trangThaiMang] : "??",
+                  tt.gio, tt.phut, tt.loiCapWifi);
     for (int i = 0; i < 3; i++) {
         Serial.printf(" N%d %s/%s/%s", i + 1,
                       tt.nganDaLienKet[i] ? "LIENKET" : "TRONG",
@@ -134,7 +139,7 @@ static bool coThaoTac(TrangThaiHeThong cu, TrangThaiHeThong moi) {
 // Đọc một khung từ UART1. Trả về true nếu nhận được trạng thái hợp lệ (đã chép vào trangThaiNhan).
 static bool nhanTrangThai() {
     if (Serial1.available() == 0) return false;
-    uint8_t boDem[32];
+    uint8_t boDem[160];                     // đủ cho gói QR (~90 byte)
 
     // Gom các byte cho tới dấu kết thúc khung 0x00 (không chép 0x00 vào boDem)
     size_t soByteDoc = Serial1.readBytesUntil(0x00, boDem, sizeof(boDem));
@@ -143,6 +148,11 @@ static bool nhanTrangThai() {
     // Gói = [loại gói] [struct]
     uint8_t goi[sizeof(boDem)];
     size_t doDaiGoi = cobsGiaiMa(boDem, soByteDoc, goi);
+    if (doDaiGoi > 1 && goi[0] == LOAI_GOI_QR) {   // gói QR: thêm '\0' cuối chuỗi rồi đưa cho giao diện
+        goi[doDaiGoi] = '\0';
+        uiApDungQR((const char *)&goi[1]);
+        return false;
+    }
     if (doDaiGoi != 1 + sizeof(TrangThaiHeThong) || goi[0] != LOAI_GOI_TRANG_THAI) {
         Serial.printf("RX loi: khung %u byte, giai ma ra %u byte, loai 0x%02X\n",
                       (unsigned)soByteDoc, (unsigned)doDaiGoi, doDaiGoi ? goi[0] : 0);

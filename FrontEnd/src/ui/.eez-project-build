@@ -1,0 +1,28 @@
+{
+  "files": [
+    "actions.h",
+    "fonts.h",
+    "images.c",
+    "images.h",
+    "screens.c",
+    "screens.h",
+    "structs.h",
+    "styles.c",
+    "styles.h",
+    "ui.c",
+    "ui.h",
+    "ui_font_icon_32.c",
+    "ui_font_vn_18.c",
+    "ui_font_vn_24.c",
+    "ui_image_sb_battery_android_frame_bolt.c",
+    "ui_image_sb_battery_android_frame_full.c",
+    "ui_image_sb_wifi.c",
+    "ui_image_sb_wifi_off.c",
+    "ui_image_sb_wifi_question.c",
+    "ui_image_slot_folder.c",
+    "ui_image_slot_folder_open.c",
+    "ui_image_slot_lock.c",
+    "ui_image_slot_lock_open_right.c",
+    "vars.h"
+  ]
+}

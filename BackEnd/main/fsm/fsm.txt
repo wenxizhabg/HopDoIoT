@@ -33,6 +33,8 @@ Bảng hiện tại:
   MAN_CHINH        THE       laUIDDaLienKet               chonNganDangThaoTacTheoUIDTrongSuKien   MAN_THE_DA_DK
   MAN_CHINH        THE       conNganTrong                 chonNganDangThaoTacChoUIDMoi            MAN_NGAN_MOI
   MAN_CHINH        THE       dieuKienLuonDung             thongBaoTuDay                           MAN_THONG_BAO
+  MAN_CHINH        NHAN      laMangDu                     batDauNhapMa                            MAN_NHAP_MA
+  MAN_CHINH        NHAN      dieuKienLuonDung             batDauCapWifiTuFSM                      MAN_WIFI_QR
   -- 02 NGĂN MỚI: [Quay lại] [Nhận ngăn] --
   MAN_NGAN_MOI     NHAN      dangChonNutTrai              hanhDongKhongLamGi                      MAN_CHINH
   MAN_NGAN_MOI     NHAN      dangChonNutGiua              moKhoaNganDeGuiDo                       MAN_CHO_MO_CUA
@@ -44,6 +46,7 @@ Bảng hiện tại:
   -- 04 CỬA ĐANG MỞ: cửa đóng là sang THÔNG BÁO ngay (chưa khóa) --
   MAN_CUA_DANG_MO  NGAN      laCuaNganDangThaoTacDong     hoanTatThaoTac                          MAN_THONG_BAO
   -- 05 THÔNG BÁO: hết 3 s mà cửa đang đóng thì khóa rồi rời màn --
+  MAN_THONG_BAO    HET_GIO   laThongBaoMang               hanhDongKhongLamGi                      MAN_CHINH
   MAN_THONG_BAO    HET_GIO   laThongBaoCuaQuanTriVaCuaDong khoaNganDangThaoTac                    MAN_QUAN_TRI
   MAN_THONG_BAO    HET_GIO   cuaNganDangThaoTacDangDong   khoaNganDangThaoTac                     MAN_CHINH
   -- 06 THẺ ĐÃ ĐĂNG KÝ: [Quay lại] [Mở tạm] [Trả ngăn] --
@@ -51,6 +54,12 @@ Bảng hiện tại:
   MAN_THE_DA_DK    NHAN      dangChonNutGiua              moKhoaNganDeMoTam                       MAN_CHO_MO_CUA
   MAN_THE_DA_DK    NHAN      dangChonNutPhai              moKhoaNganDeTraNgan                     MAN_CHO_MO_CUA
   MAN_THE_DA_DK    HET_GIO   dieuKienLuonDung             hanhDongKhongLamGi                      MAN_CHINH
+  (07..10 quản trị: xem bangDieuHuong trong fsm.c)
+  -- 11 WIFI QR: [Quay lại], 180 s --
+  MAN_WIFI_QR      NHAN      dangChonNutTrai              dungCapWifiTuFSM                        MAN_CHINH
+  MAN_WIFI_QR      CAP_WIFI_LOI  dieuKienLuonDung         ghiLoiCapWifi                           MAN_WIFI_QR
+  MAN_WIFI_QR      CAP_WIFI_XONG dieuKienLuonDung         thongBaoDaKetNoiWifi                    MAN_THONG_BAO
+  MAN_WIFI_QR      HET_GIO   dieuKienLuonDung             dungCapWifiTuFSM                        MAN_CHINH
 
   (Tên sự kiện viết tắt: THE = SU_KIEN_THE, NHAN = SU_KIEN_NHAN, ...)
 
@@ -79,13 +88,27 @@ Hết giờ:
   - Màn 05: hết 3 s mà cửa đang đóng mới khóa rồi rời màn. Cửa mở lại -> điều kiện sai,
     ở lại màn; cửa đóng thì mốc được đặt lại -> đóng yên đủ 3 s mới khóa.
 
+Mạng (module mang/, FSM chỉ gọi hàm và nhận sự kiện):
+  - Trạng thái mạng không phải sự kiện: FSM hỏi layTrangThaiMang() khi cần.
+      MANG_MAT      chưa có IP                                  -> icon wifi_off
+      MANG_CHUA_GIO có IP, SNTP chưa thành công trong 1 phút qua -> icon wifi + dấu hỏi
+      MANG_DU       có IP, SNTP thành công trong 1 phút qua      -> icon wifi
+  - SNTP hỏi giờ mỗi 1 phút (3 máy chủ); mỗi lần có IP thì hỏi lại ngay.
+  - Nút Quản trị: MANG_DU -> nhập mã; còn lại -> màn WIFI QR (cấp Wi-Fi qua BLE).
+  - Wi-Fi lưu trong RTC RAM (giữ qua deep sleep, mất nguồn là mất), và CHỈ lưu khi
+    Wi-Fi mới đã lấy được giờ. Cấp lỗi / bỏ dở -> quay về Wi-Fi cũ.
+  - Cấp lỗi (sai mật khẩu / không thấy mạng): ở lại màn QR, hiện lý do, điện thoại gửi lại được.
+  - Đang ở màn 11 (QR) thì không ngủ.
+
 Ngủ:
-  - Mọi sự kiện nhận từ hàng đợi đều đặt lại thoiDiemSuKienMoiNhatXuatHien.
+  - Sự kiện nhận từ hàng đợi đặt lại thoiDiemSuKienMoiNhatXuatHien, TRỪ sự kiện mạng
+    (CAP_WIFI_...) vì đó không phải người thao tác.
     (HẾT GIỜ do FSM tự tạo, không qua hàng đợi, nên không tính.)
   - Mỗi vòng taskFSM gọi kiemTraDiNgu(): mất nguồn adapter và đã đủ THOI_GIAN_CHO_NGU
     kể từ thoiDiemSuKienMoiNhatXuatHien -> diNgu().
   - Có nguồn adapter thì không bao giờ ngủ.
-  - Thức dậy = chạy lại app_main từ đầu; chỉ UIDCuaNgan được giữ (RTC_DATA_ATTR).
+  - Thức dậy = chạy lại app_main từ đầu; chỉ UIDCuaNgan và Wi-Fi đã lưu được giữ (RTC_DATA_ATTR).
+    Wi-Fi kết nối lại và hỏi giờ SNTP như lúc khởi động.
 
 Khởi động (cấp điện, reset hay thức dậy đều như nhau):
   - app_main cấu hình công tắc + nguồn adapter rồi ĐỌC NGAY, truyền vào khoiTaoFSM.

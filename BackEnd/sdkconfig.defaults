@@ -1,0 +1,17 @@
+# Cấu hình mặc định cho ESP chính. Chỉ có tác dụng khi chưa có file sdkconfig
+# (muốn áp lại: xóa sdkconfig rồi build lại).
+CONFIG_IDF_TARGET="esp32c3"
+
+# Wi-Fi + BLE làm app vượt 1 MB -> flash 4 MB, bảng phân vùng 1 app 1,5 MB.
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y
+
+# Bluetooth LE (NimBLE, nhẹ hơn Bluedroid) cho cấp Wi-Fi.
+CONFIG_BT_ENABLED=y
+CONFIG_BT_NIMBLE_ENABLED=y
+
+# Security 1 (mã pop) cho provisioning: QR dạng {"ver","name","pop","transport"}.
+CONFIG_ESP_PROTOCOMM_SUPPORT_SECURITY_VERSION_1=y
+
+# 3 máy chủ NTP: máy nào không trả lời thì chuyển sang máy kế tiếp.
+CONFIG_LWIP_SNTP_MAX_SERVERS=3

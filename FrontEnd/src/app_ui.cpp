@@ -1,6 +1,6 @@
 /*
  * app_ui.cpp - Biến TrangThaiHeThong thành hình trên màn ST7789
- * (lấy cách làm từ project mẫu DuAnCuoiKy_FrontEnd, viết lại cho 11 màn mới).
+ * (lấy cách làm từ project mẫu DuAnCuoiKy_FrontEnd, viết lại cho 12 màn mới).
  *
  * Thứ tự xử lý trong uiApDungTrangThai():
  *   (1) tra bảng MAN[] để biết màn này có những nút gì, con trỏ đi qua đâu
@@ -110,6 +110,7 @@ static const ThongTinMan MAN[SO_MAN_HINH] = {
     /* 08 QUAN_TRI    */ {{N_QUAY_LAI, N_QUAN_LY_NGAN, N_CAU_HINH}, 0x04, CT(CT_BA_NUT), false},
     /* 09 CHON_NGAN   */ {{N_QUAY_LAI, N_KHONG,        N_KHONG},    0, CT(CT_CHON_NGAN), false},
     /* 10 QUAN_LY_NGAN*/ {{N_QUAY_LAI, N_MO_NGAN,      N_THU_HOI},  0, CT(CT_BA_NUT),    true},
+    /* 11 WIFI_QR     */ {{N_QUAY_LAI, N_KHONG,        N_KHONG},    0, CT(CT_TRAI),      false},
 };
 
 // ===========================================================================
@@ -131,6 +132,30 @@ static void datChu(lv_obj_t *nhan, const char *chu) {
 
 static void datAnh(lv_obj_t *anh, const void *nguon) {
     if (lv_image_get_src(anh) != nguon) lv_image_set_src(anh, nguon);
+}
+
+// Bố cục màn QR (giống project mẫu): ẩn cột ngăn, QR nằm nửa phải, chữ + nút thu hẹp bên trái
+//   +------------------------------+
+//   | thanh trạng thái             |
+//   | hướng dẫn       |            |
+//   |                 |    QR      |
+//   | [Quay lại]      |            |
+//   +------------------------------+
+// Chuỗi QR luôn ~70 byte -> mã 37x37 ô; mỗi ô 4 px -> 148 px.
+static const int CANH_QR   = 148;
+static const int VIEN_QR   = 4;     // viền trắng quanh QR (đặt trong EEZ) để điện thoại nhận ra mã trên nền tối
+static const int LE        = 12;    // lề body (khớp EEZ)
+static const int DINH_BODY = 24;    // body bắt đầu ngay dưới thanh trạng thái
+
+static void datBoCucQR(bool laQR) {
+    static bool dangQR = false;
+    if (laQR == dangQR) return;                     // đã đúng bố cục -> không tính lại
+    dangQR = laQR;
+    int rongTrai = (320 - 2 * LE) - (CANH_QR + 2 * VIEN_QR) - LE;
+    datAn(objects.qr_main, !laQR);
+    datAn(objects.cont_slots, laQR);
+    lv_obj_set_width(objects.row_mid, laQR ? rongTrai : lv_pct(100));
+    lv_obj_set_width(objects.row_btn, laQR ? rongTrai : lv_pct(100));
 }
 
 // Các mảng con trỏ widget, lấy sau khi EEZ đã tạo màn (uiKhoiTao)
@@ -180,8 +205,16 @@ void uiKhoiTao() {
         lv_obj_set_style_image_recolor_opa(anhKhoa[i], LV_OPA_COVER, 0);
     }
 
-    // Thiết kế EEZ có vùng QR, tủ hiện chưa dùng -> ẩn hẳn
+    // QR: ra làm con trực tiếp của màn để đặt tọa độ tuyệt đối (xem datBoCucQR), cỡ cố định
+    lv_obj_set_parent(objects.qr_main, objects.main);
+    lv_obj_set_size(objects.qr_main, CANH_QR, CANH_QR);
+    lv_qrcode_set_size(objects.qr_main, CANH_QR);           // tạo bộ đệm mới -> đặt lại 2 màu
+    lv_qrcode_set_dark_color(objects.qr_main, lv_color_black());
+    lv_qrcode_set_light_color(objects.qr_main, lv_color_white());
+    lv_obj_set_pos(objects.qr_main, 320 - LE - VIEN_QR - CANH_QR, DINH_BODY + LE + (240 - DINH_BODY - 2 * LE - CANH_QR) / 2);
     datAn(objects.qr_main, true);
+    // body xếp cột; khi thu hẹp row_mid / row_btn ở màn QR, giữ cột bám lề trái (không bị đẩy vào giữa đè QR)
+    lv_obj_set_style_flex_track_place(objects.body, LV_FLEX_ALIGN_START, 0);
 }
 
 // ===========================================================================
@@ -224,6 +257,8 @@ static void soanChuThongBao(const TrangThaiHeThong &tt, unsigned k, char *td, ch
         snprintf(td, n, "Đã khóa ngăn %u", k);      snprintf(mt, n, "Chủ ngăn giữ nguyên"); break;
     case TB_DA_THU_HOI:
         snprintf(td, n, "Đã thu hồi ngăn %u", k);   snprintf(mt, n, "Ngăn %u đã trống", k); break;
+    case TB_DA_KET_NOI_WIFI:
+        snprintf(td, n, "Đã kết nối Wi-Fi");        snprintf(mt, n, "Đồng hồ sẽ tự cập nhật"); break;
     }
 }
 
@@ -259,6 +294,14 @@ static void soanChu(const TrangThaiHeThong &tt, char *td, char *mt, size_t n) { 
         snprintf(td, n, "Ngăn %u", k);              snprintf(mt, n, "%s", coChu ? "Có chủ" : "Đang trống");
         break;
     }
+    case MAN_WIFI_QR: {                             // màn QR không có tiêu đề, chỉ có hướng dẫn
+        const char *loi = tt.loiCapWifi == 1 ? "Sai mật khẩu, hãy gửi lại"
+                        : tt.loiCapWifi == 2 ? "Không thấy mạng, hãy gửi lại"
+                        : "Quét bằng ứng dụng ESP BLE Provisioning";
+        snprintf(mt, n, "%s · Còn %u giây", loi, tt.soGiayConLai);
+        break;
+    }
+
     }
 }
 
@@ -287,7 +330,9 @@ static void veVungChu(const TrangThaiHeThong &tt, uint8_t tieuDiem, const char *
     soanChu(tt, td, mt, sizeof mt);
 
     bool laNhapMa = tt.manHinh == MAN_NHAP_MA;
-    datAn(objects.lbl_title, false);
+    bool laQR     = tt.manHinh == MAN_WIFI_QR;
+    datBoCucQR(laQR);
+    datAn(objects.lbl_title, laQR);
     datAn(objects.lbl_desc, laNhapMa);              // màn nhập mã: 6 ô mã thay cho dòng mô tả
     datAn(objects.cont_code, !laNhapMa);
     datChu(objects.lbl_title, td);
@@ -296,8 +341,8 @@ static void veVungChu(const TrangThaiHeThong &tt, uint8_t tieuDiem, const char *
 
     char tam[16];
     const char *goiY = tenNut;
-    if (laNhapMa) {
-        goiY = "";                                  // nhập mã: hết chỗ, ẩn
+    if (laNhapMa || laQR) {
+        goiY = "";                                  // nhập mã / QR: hết chỗ, ẩn
     } else if (tieuDiem >= PT_O_NGAN_1 && tieuDiem < PT_O_NGAN_1 + 3) {
         snprintf(tam, sizeof tam, "Ngăn %u", tieuDiem - PT_O_NGAN_1 + 1);
         goiY = tam;                                 // đang chọn ô ngăn
@@ -329,9 +374,9 @@ static void toIconNgan(int i, lv_state_t st) {
 }
 
 static void veCotNgan(const TrangThaiHeThong &tt, const ThongTinMan &m) {
-    // Thông báo tủ đầy / sai mã không nói tới ngăn nào
-    bool coNganK = m.noiToiNganK &&
-                   !(tt.manHinh == MAN_THONG_BAO && (tt.thongBao == TB_TU_DAY || tt.thongBao == TB_SAI_MA));
+    // Thông báo tủ đầy / sai mã / Wi-Fi không nói tới ngăn nào
+    bool khongCoNgan = tt.thongBao == TB_TU_DAY || tt.thongBao == TB_SAI_MA || tt.thongBao == TB_DA_KET_NOI_WIFI;
+    bool coNganK = m.noiToiNganK && !(tt.manHinh == MAN_THONG_BAO && khongCoNgan);
     for (int i = 0; i < 3; i++) {
         datAnh(anhCua[i],  tt.nganDangMo[i]   ? &img_slot_folder_open : &img_slot_folder);
         datAnh(anhKhoa[i], tt.nganDangKhoa[i] ? &img_slot_lock        : &img_slot_lock_open_right);
@@ -346,13 +391,18 @@ static void veCotNgan(const TrangThaiHeThong &tt, const ThongTinMan &m) {
 }
 
 // ===========================================================================
-// I. (5) Thanh trạng thái: nguồn; giờ và Wi-Fi chưa có (ESP chính chưa gửi)
+// I. (5) Thanh trạng thái: nguồn, Wi-Fi, giờ
 // ===========================================================================
 static void veThanhTrangThai(const TrangThaiHeThong &tt) {
     datAnh(objects.img_power, tt.coNguonAdapter ? &img_sb_battery_android_frame_bolt
                                                 : &img_sb_battery_android_frame_full);
-    datAnh(objects.img_wifi, &img_sb_wifi_off);
-    datChu(objects.lbl_datetime, "--:--");
+    // trangThaiMang: 0 mất Wi-Fi, 1 có Wi-Fi chưa có giờ, 2 đủ
+    const void *anhWifi[3] = {&img_sb_wifi_off, &img_sb_wifi_question, &img_sb_wifi};
+    datAnh(objects.img_wifi, anhWifi[tt.trangThaiMang < 3 ? tt.trangThaiMang : 0]);
+
+    char gio[8] = "--:--";
+    if (tt.gio != 0xFF) snprintf(gio, sizeof gio, "%02u:%02u", tt.gio, tt.phut);
+    datChu(objects.lbl_datetime, gio);
 }
 
 // ===========================================================================
@@ -388,6 +438,7 @@ void uiHienThongBao(const char *tieuDe, const char *moTa) {
     }
     datTieuDiem(PT_KHONG);
 
+    datBoCucQR(false);
     datAn(objects.cont_code, true);
     datAn(objects.lbl_title, false);
     datAn(objects.lbl_desc, false);
@@ -405,4 +456,11 @@ void uiHienThongBao(const char *tieuDe, const char *moTa) {
         datAnh(anhKhoa[i], &img_slot_lock);
         toIconNgan(i, LV_STATE_DEFAULT);
     }
+}
+
+void uiApDungQR(const char *chuoi) {
+    static char daVe[160] = "";
+    if (strcmp(chuoi, daVe) == 0) return;           // QR gửi kèm mỗi 250 ms: trùng thì khỏi vẽ lại
+    snprintf(daVe, sizeof daVe, "%s", chuoi);
+    lv_qrcode_update(objects.qr_main, chuoi, strlen(chuoi));
 }
