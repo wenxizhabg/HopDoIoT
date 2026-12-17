@@ -41,10 +41,11 @@ Bảng hiện tại:
   MAN_CHO_MO_CUA   NGAN      laCuaNganDangThaoTacMo       hanhDongKhongLamGi                      MAN_CUA_DANG_MO
   MAN_CHO_MO_CUA   NHAN      dangChonNutTrai              khoaNganDangThaoTac                     MAN_CHINH
   MAN_CHO_MO_CUA   HET_GIO   dieuKienLuonDung             khoaNganVaThongBaoHetGio                MAN_THONG_BAO
-  -- 04 CỬA ĐANG MỞ: cửa đóng yên đủ 3 s mới khóa --
-  MAN_CUA_DANG_MO  HET_GIO   cuaNganDangThaoTacDangDong   khoaNganVaHoanTatThaoTac                MAN_THONG_BAO
-  -- 05 THÔNG BÁO --
-  MAN_THONG_BAO    HET_GIO   dieuKienLuonDung             hanhDongKhongLamGi                      MAN_CHINH
+  -- 04 CỬA ĐANG MỞ: cửa đóng là sang THÔNG BÁO ngay (chưa khóa) --
+  MAN_CUA_DANG_MO  NGAN      laCuaNganDangThaoTacDong     hoanTatThaoTac                          MAN_THONG_BAO
+  -- 05 THÔNG BÁO: hết 3 s mà cửa đang đóng thì khóa rồi rời màn --
+  MAN_THONG_BAO    HET_GIO   laThongBaoCuaQuanTriVaCuaDong khoaNganDangThaoTac                    MAN_QUAN_TRI
+  MAN_THONG_BAO    HET_GIO   cuaNganDangThaoTacDangDong   khoaNganDangThaoTac                     MAN_CHINH
   -- 06 THẺ ĐÃ ĐĂNG KÝ: [Quay lại] [Mở tạm] [Trả ngăn] --
   MAN_THE_DA_DK    NHAN      dangChonNutTrai              hanhDongKhongLamGi                      MAN_CHINH
   MAN_THE_DA_DK    NHAN      dangChonNutGiua              moKhoaNganDeMoTam                       MAN_CHO_MO_CUA
@@ -60,7 +61,7 @@ Xử lý chung (đầu xuLySuKien, trước khi tra bảng):
   - XOAY        Dời nutDangChon (vòng theo soNutCuaMan), đặt lại mốc thời gian, rồi DỪNG.
                 Không tra bảng.
   - NHAN thả    (giaTriNhan != 0) bỏ qua, DỪNG. Chỉ NHAN xuống mới tra bảng.
-  - NGAN        Cập nhật cuaDangMo của ngăn đó, đặt lại mốc thời gian, rồi VẪN tra bảng.
+  - NGAN        Cập nhật nganDangMo của ngăn đó, đặt lại mốc thời gian, rồi VẪN tra bảng.
   - NGUON_ADAPTER  Cập nhật coNguonAdapter, in log, rồi DỪNG. Bảng không có lệnh cho sự kiện này.
 
 Tra bảng: xuLySuKien() duyệt bảng từ trên xuống:
@@ -74,8 +75,9 @@ Hết giờ:
   - Mỗi vòng taskFSM gọi kiemTraThoiGian(). Màn có thoiGianChoCuaMan > 0 mà đã đứng
     đủ thời gian đó (tính từ thoiDiemVaoMan) -> tạo SU_KIEN_HET_GIO, xử lý như sự kiện thường.
   - thoiDiemVaoMan được đặt lại khi: chuyenMan, XOAY, mọi sự kiện NGAN.
-  - Màn 04: cửa đóng thì mốc được đặt lại; đứng yên đủ 3 s mà cửa vẫn đóng mới khóa.
-    Cửa mở lại trong 3 s -> điều kiện sai, không khóa, chờ lần đóng sau.
+  - Màn 04: cửa đóng là sang màn 05 ngay (đã cập nhật chủ ngăn, servo vẫn Unlock).
+  - Màn 05: hết 3 s mà cửa đang đóng mới khóa rồi rời màn. Cửa mở lại -> điều kiện sai,
+    ở lại màn; cửa đóng thì mốc được đặt lại -> đóng yên đủ 3 s mới khóa.
 
 Ngủ:
   - Mọi sự kiện nhận từ hàng đợi đều đặt lại thoiDiemSuKienMoiNhatXuatHien.
@@ -87,7 +89,7 @@ Ngủ:
 
 Khởi động (cấp điện, reset hay thức dậy đều như nhau):
   - app_main cấu hình công tắc + nguồn adapter rồi ĐỌC NGAY, truyền vào khoiTaoFSM.
-  - FSM bắt đầu với cuaDangMo, coNguonAdapter đúng thực tế; cửa đang mở thì servo để mở khóa.
+  - FSM bắt đầu với nganDangMo, coNguonAdapter đúng thực tế; cửa đang mở thì servo để mở khóa.
 
 Hệ quả:
   - Bảng tương đương chuỗi if / else if: thứ tự lệnh = thứ tự nhánh.
@@ -129,12 +131,11 @@ Ngăn và thẻ:
                      (TB_TU_DAY, TB_DA_GUI, TB_MO_TAM, TB_DA_TRA, TB_HET_GIO).
 
 Cửa:
-  cuaDangMo[3]       Trạng thái thực của cửa, cập nhật từ mọi sự kiện NGAN.
+  nganDangMo[3]      ĐẦU VÀO: cửa Open/Close thực tế, cập nhật từ mọi sự kiện NGAN.
 
 Servo:
-  daKhoaNgan[3]      true = khóa, false = mở khóa. Khởi động: khóa cả 3.
-                     Servo thật = daKhoaNgan && !cuaDangMo (cửa đang mở thì không khóa).
-                     Hiện mới dùng ở log khởi động; sẽ dùng khi gửi trạng thái sang ESP phụ.
+  nganDangKhoa[3]    ĐẦU RA: true = Lock, false = Unlock. Chỉ khoaNgan() ghi, gửi nguyên
+                     sang ESP phụ. Khởi động: = !nganDangMo (cửa đang mở thì để Unlock).
 
 Nguồn và ngủ:
   coNguonAdapter     true = có adapter, false = đang chạy pin.
@@ -147,7 +148,7 @@ Nguồn và ngủ:
 Bộ máy:
   khoiTaoFSM(hangDoi, mucCongTacBanDau, coNguonAdapterBanDau)
                          Lưu hàng đợi; nhận trạng thái đọc ngay lúc khởi động
-                         (mức thô 3 công tắc -> cuaDangMo, có adapter hay không), in log;
+                         (mức thô 3 công tắc -> nganDangMo, có adapter hay không), in log;
                          tạo taskFSM (ưu tiên 5).
   taskFSM()              chuyenMan(MAN_CHINH), rồi lặp: chờ sự kiện tối đa 100 ms,
                          có sự kiện thì đặt lại thoiDiemSuKienMoiNhatXuatHien và gọi xuLySuKien();
@@ -166,8 +167,7 @@ Ngủ:
 Bổ trợ:
   timNganLienKetVoiUID(UID)  Ngăn đang liên kết với UID; -1 nếu không có.
   timNganTrong()             Ngăn trống đầu tiên (UID toàn 0); -1 nếu tủ đầy.
-  khoaNgan(ngan, khoa)       khoa = true: khóa, false: mở khóa. Ghi daKhoaNgan, in log
-                             (chưa điều khiển servo thật).
+  khoaNgan(ngan, khoa)       khoa = true: khóa, false: mở khóa. Ghi nganDangKhoa, in log.
 
 Điều kiện (chỉ đọc):
   dieuKienLuonDung           Luôn đúng (nhánh "còn lại").
@@ -175,7 +175,10 @@ Bổ trợ:
   laUIDDaLienKet             Thẻ vừa quét đã liên kết với một ngăn.
   conNganTrong               Tủ còn ngăn trống.
   laCuaNganDangThaoTacMo     Sự kiện NGAN là cửa ngăn k vừa mở (đọc sự kiện).
-  cuaNganDangThaoTacDangDong Cửa ngăn k đang đóng (đọc cuaDangMo, không đọc sự kiện).
+  laCuaNganDangThaoTacDong   Sự kiện NGAN là cửa ngăn k vừa đóng (đọc sự kiện).
+  cuaNganDangThaoTacDangDong Cửa ngăn k đang đóng (đọc nganDangMo, không đọc sự kiện).
+  laThongBaoCuaQuanTriVaCuaDong
+                             Thông báo của quản trị VÀ cửa ngăn k đang đóng.
 
 Hành động:
   hanhDongKhongLamGi     Không làm gì.
@@ -187,11 +190,11 @@ Hành động:
   moKhoaNganDeGuiDo      lyDoMoNgan = GUI_DO,   mở khóa ngăn k.
   moKhoaNganDeMoTam      lyDoMoNgan = MO_TAM,   mở khóa ngăn k.
   moKhoaNganDeTraNgan    lyDoMoNgan = TRA_NGAN, mở khóa ngăn k.
-  khoaNganDangThaoTac    Khóa ngăn k (Quay lại ở màn 03), không đổi chủ ngăn.
+  khoaNganDangThaoTac    Khóa ngăn k, không đổi chủ ngăn (Quay lại ở màn 03; rời màn 05).
   khoaNganVaThongBaoHetGio
                          Khóa ngăn k, thongBao = TB_HET_GIO.
-  khoaNganVaHoanTatThaoTac
-                         Khóa ngăn k, rồi theo lyDoMoNgan:
+  hoanTatThaoTac
+                         CHƯA khóa (khóa khi rời màn 05). Theo lyDoMoNgan:
                            GUI_DO   -> chủ ngăn k = UIDDangThaoTac, TB_DA_GUI
                            MO_TAM   -> giữ nguyên chủ,              TB_MO_TAM
                            TRA_NGAN -> chủ ngăn k = UID toàn 0,     TB_DA_TRA

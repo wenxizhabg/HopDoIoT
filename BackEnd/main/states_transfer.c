@@ -1,4 +1,6 @@
 #include "states_transfer.h"
+#include <string.h>
+#include "driver/uart.h"
 
 
 
@@ -63,9 +65,14 @@ void khoiTaoUart () {
     uart_set_pin(CONG_UART, TX_PIN, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
 }
 
+// Gói = [LOAI_GOI_TRANG_THAI] [struct 22 byte] -> COBS -> thêm 0x00 kết thúc khung -> UART
 void guiTrangThai(TrangThaiHeThong trangThai) {
-    uint8_t mangGui[32];
-    size_t doDai = cobsMaHoa((uint8_t *)&trangThai, sizeof(TrangThaiHeThong), mangGui);
+    uint8_t goi[1 + sizeof(TrangThaiHeThong)];
+    goi[0] = LOAI_GOI_TRANG_THAI;
+    memcpy(&goi[1], &trangThai, sizeof(TrangThaiHeThong));
+
+    uint8_t mangGui[32];                                // COBS: tối đa 23 + 1 byte, cộng 0x00 kết thúc
+    size_t doDai = cobsMaHoa(goi, sizeof(goi), mangGui);
     mangGui[doDai++] = 0x00;
 
     uart_write_bytes(CONG_UART, mangGui, doDai);

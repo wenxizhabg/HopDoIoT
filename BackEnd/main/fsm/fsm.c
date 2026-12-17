@@ -3,6 +3,7 @@
 #include "freertos/projdefs.h"
 #include "portmacro.h"
 #include "su_kien.h"
+#include "states_transfer.h"
 #include "pn532/pn532.h"
 #include "esp_attr.h"
 #include "esp_sleep.h"
@@ -17,7 +18,6 @@
 #define SO_MAN_HINH 11
 #define MUC_CUA_MO  0       // mức công tắc khi cửa MỞ: đóng = 1, mở = 0
 #define THOI_GIAN_CHO_NGU   30000   // ms: thời gian timeout để chuyển vào deep sleep
-#define SO_O_MA         6       // mã quản trị 6 số
 #define VI_TRI_XAC_NHAN 7       // màn NHẬP MÃ: con trỏ 0 = Quay lại, 1..6 = ô mã, 7 = Xác nhận
 
 // =====================================================================
@@ -60,7 +60,7 @@ static const uint8_t soNutCuaMan [SO_MAN_HINH] = {
 };
 
 static const uint16_t thoiGianChoCuaMan [SO_MAN_HINH] = {
-    [MAN_NGAN_MOI] = 15000, [MAN_CHO_MO_CUA] = 10000,   [MAN_CUA_DANG_MO] = 3000,
+    [MAN_NGAN_MOI] = 15000, [MAN_CHO_MO_CUA] = 10000,
     [MAN_THONG_BAO] = 3000, [MAN_THE_DA_DK] = 10000,
     [MAN_NHAP_MA] = 30000,  [MAN_QUAN_TRI] = 30000,     [MAN_CHON_NGAN] = 30000,   [MAN_QUAN_LY_NGAN] = 30000,
 };
@@ -85,7 +85,7 @@ static LyDoMoNgan lyDoMoNgan;
 static ThongBao thongBao;
 
 // Cửa
-static bool cuaDangMo [SO_NGAN];                   // trạng thái thực của cửa, cập nhật từ mọi sự kiện NGAN
+static bool nganDangMo [SO_NGAN];                  // ĐẦU VÀO: cửa Open/Close thực tế, cập nhật từ mọi sự kiện NGAN
 
 // Nguồn và ngủ
 static bool coNguonAdapter;                        // true = có adapter, false = đang chạy pin
@@ -97,7 +97,7 @@ static uint8_t maDangNhap [SO_O_MA];               // 6 số đang nhập ở m�
 static bool dangSuaO;                              // màn NHẬP MÃ: true = xoay đổi số của ô đang chọn
 
 // Servo
-static bool daKhoaNgan [SO_NGAN] = {true, true, true};   // true = khóa, false = mở; khởi động thì khóa hết
+static bool nganDangKhoa [SO_NGAN];                // ĐẦU RA: servo Lock/Unlock, chỉ khoaNgan() ghi; khởi động theo cửa
 
 // =====================================================================
 // 5. HÀM BỔ TRỢ
@@ -117,9 +117,9 @@ static int8_t timNganTrong () {
 }
 
 // Khóa / mở khóa servo của một ngăn: khoa = true là khóa, false là mở khóa.
-// Tạm thời chỉ in log; sau này đưa vào trạng thái gửi sang ESP phụ.
+// Ghi nganDangKhoa (gửi nguyên sang ESP phụ) và in log.
 static void khoaNgan (int8_t ngan, bool khoa) {
-    daKhoaNgan[ngan] = khoa;
+    nganDangKhoa[ngan] = khoa;
     printf("Servo ngan %d: %s\n", ngan + 1, khoa ? "KHOA" : "MO KHOA");
 }
 
@@ -159,9 +159,14 @@ static bool laCuaNganDangThaoTacMo (SuKien* suKien) {
     return suKien->soNgan == nganDangThaoTac + 1 && suKien->giaTriDongMo == MUC_CUA_MO;
 }
 
+// [ĐIỀU KIỆN] Cửa của ngăn đang thao tác vừa đóng.
+static bool laCuaNganDangThaoTacDong (SuKien* suKien) {
+    return suKien->soNgan == nganDangThaoTac + 1 && suKien->giaTriDongMo != MUC_CUA_MO;
+}
+
 // [ĐIỀU KIỆN] Cửa của ngăn đang thao tác đang đóng (đọc trạng thái cửa, không đọc sự kiện).
 static bool cuaNganDangThaoTacDangDong (SuKien* suKien) {
-    return !cuaDangMo[nganDangThaoTac];
+    return !nganDangMo[nganDangThaoTac];
 }
 
 // ---- Quản trị ----
@@ -170,9 +175,9 @@ static bool dangChonXacNhanVaMaDung (SuKien* suKien) {
     return nutDangChon == VI_TRI_XAC_NHAN && memcmp(maDangNhap, MA_QUAN_TRI, SO_O_MA) == 0;
 }
 
-// [ĐIỀU KIỆN] Màn NHẬP MÃ: con trỏ ở Xác nhận (đặt sau lệnh mã đúng -> nghĩa là mã sai).
-static bool dangChonXacNhan (SuKien* suKien) {
-    return nutDangChon == VI_TRI_XAC_NHAN;
+// [ĐIỀU KIỆN] Màn NHẬP MÃ: con trỏ ở Xác nhận và đã nhập đủ 6 ô (đặt sau lệnh mã đúng -> nghĩa là mã sai).
+static bool dangChonXacNhanVaDaNhapDu (SuKien* suKien) {
+    return nutDangChon == VI_TRI_XAC_NHAN && memchr(maDangNhap, O_CHUA_NHAP, SO_O_MA) == NULL;
 }
 
 // [ĐIỀU KIỆN] Màn NHẬP MÃ: con trỏ ở một trong 6 ô mã.
@@ -188,6 +193,11 @@ static bool dangChonONgan (SuKien* suKien) {
 // [ĐIỀU KIỆN] Thông báo đang hiện là kết quả thao tác của quản trị (để quay về màn QUẢN TRỊ).
 static bool laThongBaoCuaQuanTri (SuKien* suKien) {
     return thongBao == TB_QUAN_TRI_DA_KHOA || thongBao == TB_DA_THU_HOI;
+}
+
+// [ĐIỀU KIỆN] Thông báo của quản trị và cửa ngăn đang thao tác đang đóng (khóa rồi về QUẢN TRỊ).
+static bool laThongBaoCuaQuanTriVaCuaDong (SuKien* suKien) {
+    return laThongBaoCuaQuanTri(suKien) && cuaNganDangThaoTacDangDong(suKien);
 }
 
 // =====================================================================
@@ -235,8 +245,9 @@ static void moKhoaNganDeQuanTri (SuKien* suKien) {
     khoaNgan(nganDangThaoTac, false);
 }
 
-// ---- Khóa lại khi cửa chưa mở (rời màn CHỜ MỞ CỬA) ----
-// [HÀNH ĐỘNG] Quay lại ở màn CHỜ MỞ CỬA: khóa lại ngay, không đổi chủ ngăn.
+// ---- Khóa lại ----
+// [HÀNH ĐỘNG] Khóa ngăn đang thao tác, không đổi chủ ngăn.
+// Dùng khi: Quay lại ở màn CHỜ MỞ CỬA; rời màn THÔNG BÁO khi cửa đã đóng đủ 3 s.
 static void khoaNganDangThaoTac (SuKien* suKien) {
     khoaNgan(nganDangThaoTac, true);
 }
@@ -248,10 +259,9 @@ static void khoaNganVaThongBaoHetGio (SuKien* suKien) {
 }
 
 // ---- Hoàn tất khi cửa đóng (rời màn CỬA ĐANG MỞ) ----
-// [HÀNH ĐỘNG] Cửa đã mở rồi đóng: khóa lại, cập nhật chủ ngăn theo lý do mở, chọn thông báo.
-// Đây là nơi DUY NHẤT đổi chủ ngăn theo thao tác của người dùng.
-static void khoaNganVaHoanTatThaoTac (SuKien* suKien) {
-    khoaNgan(nganDangThaoTac, true);
+// [HÀNH ĐỘNG] Cửa đã mở rồi đóng: cập nhật chủ ngăn theo lý do mở, chọn thông báo.
+// CHƯA khóa: khóa khi rời màn THÔNG BÁO. Nơi DUY NHẤT đổi chủ ngăn theo thao tác người dùng.
+static void hoanTatThaoTac (SuKien* suKien) {
     switch (lyDoMoNgan) {
         case LY_DO_GUI_DO:      // gán thẻ đang thao tác làm chủ ngăn
             memcpy(UIDCuaNgan[nganDangThaoTac], UIDDangThaoTac, DO_DAI_UID);
@@ -273,12 +283,14 @@ static void khoaNganVaHoanTatThaoTac (SuKien* suKien) {
 // ---- Quản trị ----
 // [HÀNH ĐỘNG] Vào màn NHẬP MÃ: 6 ô đặt sẵn 000000, chưa sửa ô nào.
 static void batDauNhapMa (SuKien* suKien) {
-    memset(maDangNhap, 0, SO_O_MA);
+    memset(maDangNhap, O_CHUA_NHAP, SO_O_MA);
     dangSuaO = false;
 }
 
 // [HÀNH ĐỘNG] Nhấn ở một ô mã: vào / thoát chế độ sửa ô đó.
 static void batTatSuaO (SuKien* suKien) {
+    uint8_t* oDangChon = &maDangNhap[nutDangChon - 1];
+    if (!dangSuaO && *oDangChon == O_CHUA_NHAP) *oDangChon = 0;     // bắt đầu sửa ô chưa nhập: cho bắt đầu từ 0
     dangSuaO = !dangSuaO;
 }
 
@@ -332,12 +344,12 @@ static const DieuHuong bangDieuHuong [] = {
     {MAN_CHO_MO_CUA,SU_KIEN_NHAN,   dangChonNutTrai,    khoaNganDangThaoTac,                        MAN_CHINH},
     {MAN_CHO_MO_CUA,SU_KIEN_HET_GIO,dieuKienLuonDung,   khoaNganVaThongBaoHetGio,                   MAN_THONG_BAO},
 
-//  ---- 04 CỬA ĐANG MỞ: cửa đóng yên đủ 3 s mới khóa ----
-    {MAN_CUA_DANG_MO,SU_KIEN_HET_GIO,cuaNganDangThaoTacDangDong,khoaNganVaHoanTatThaoTac,           MAN_THONG_BAO},
+//  ---- 04 CỬA ĐANG MỞ: cửa đóng là sang THÔNG BÁO ngay (chưa khóa) ----
+    {MAN_CUA_DANG_MO,SU_KIEN_NGAN,  laCuaNganDangThaoTacDong,   hoanTatThaoTac,                     MAN_THONG_BAO},
 
-//  ---- 05 THÔNG BÁO ----
-    {MAN_THONG_BAO,SU_KIEN_HET_GIO, laThongBaoCuaQuanTri,hanhDongKhongLamGi,                        MAN_QUAN_TRI},
-    {MAN_THONG_BAO,SU_KIEN_HET_GIO, dieuKienLuonDung,    hanhDongKhongLamGi,                        MAN_CHINH},
+//  ---- 05 THÔNG BÁO: hết 3 s mà cửa đang đóng thì khóa rồi rời màn (cửa mở -> chờ đóng lại đủ 3 s) ----
+    {MAN_THONG_BAO,SU_KIEN_HET_GIO, laThongBaoCuaQuanTriVaCuaDong,  khoaNganDangThaoTac,            MAN_QUAN_TRI},
+    {MAN_THONG_BAO,SU_KIEN_HET_GIO, cuaNganDangThaoTacDangDong,     khoaNganDangThaoTac,            MAN_CHINH},
 
 //  ---- 06 THẺ ĐÃ ĐĂNG KÝ: [Quay lại] [Mở tạm] [Trả ngăn] ----
     {MAN_THE_DA_DK, SU_KIEN_NHAN,   dangChonNutTrai,    hanhDongKhongLamGi,                         MAN_CHINH},
@@ -348,7 +360,7 @@ static const DieuHuong bangDieuHuong [] = {
 //  ---- 07 NHẬP MÃ: [Quay lại] [ô1..ô6] [Xác nhận] ----
     {MAN_NHAP_MA,   SU_KIEN_NHAN,   dangChonNutTrai,            hanhDongKhongLamGi,                 MAN_CHINH},
     {MAN_NHAP_MA,   SU_KIEN_NHAN,   dangChonXacNhanVaMaDung,    hanhDongKhongLamGi,                 MAN_QUAN_TRI},
-    {MAN_NHAP_MA,   SU_KIEN_NHAN,   dangChonXacNhan,            thongBaoSaiMa,                      MAN_THONG_BAO},
+    {MAN_NHAP_MA,   SU_KIEN_NHAN,   dangChonXacNhanVaDaNhapDu,  thongBaoSaiMa,                      MAN_THONG_BAO},   // chưa đủ 6 ô: không lệnh nào khớp -> bỏ qua
     {MAN_NHAP_MA,   SU_KIEN_NHAN,   dangChonOMa,                batTatSuaO,                         MAN_NHAP_MA},   // ở lại màn
     {MAN_NHAP_MA,   SU_KIEN_HET_GIO,dieuKienLuonDung,           hanhDongKhongLamGi,                 MAN_CHINH},
 
@@ -391,8 +403,12 @@ static void xuLySuKien (SuKien* suKien) {
         if (manHinh == MAN_NHAP_MA && dangSuaO) {                   // đang sửa ô: xoay đổi số 0..9
             uint8_t* oDangSua = &maDangNhap[nutDangChon - 1];
             *oDangSua = (*oDangSua + suKien->giaTriXoay + 10) % 10;
-            printf("Ma dang nhap: %d%d%d%d%d%d\n", maDangNhap[0], maDangNhap[1], maDangNhap[2],
-                   maDangNhap[3], maDangNhap[4], maDangNhap[5]);
+            printf("Ma dang nhap:");
+            for (uint8_t i = 0; i < SO_O_MA; i++) {
+                if (maDangNhap[i] == O_CHUA_NHAP) printf(" _");
+                else printf(" %d", maDangNhap[i]);
+            }
+            printf("\n");
         } else if (soNutCuaManHinh > 0) {
             nutDangChon = (nutDangChon + suKien->giaTriXoay + soNutCuaManHinh) % soNutCuaManHinh;
             printf("Con tro %d\n", nutDangChon);
@@ -402,7 +418,7 @@ static void xuLySuKien (SuKien* suKien) {
     }
     if (suKien->loaiSuKien == SU_KIEN_NHAN && suKien->giaTriNhan != 0) return;   // thả nút: bỏ qua
     if (suKien->loaiSuKien == SU_KIEN_NGAN) {                       // không return: màn 03 vẫn cần tra bảng
-        cuaDangMo[suKien->soNgan - 1] = (suKien->giaTriDongMo == MUC_CUA_MO);
+        nganDangMo[suKien->soNgan - 1] = (suKien->giaTriDongMo == MUC_CUA_MO);
         thoiDiemVaoMan = xTaskGetTickCount();                       // có thao tác cửa: đếm lại
     }
     if (suKien->loaiSuKien == SU_KIEN_NGUON_ADAPTER) {              // bảng không có lệnh cho sự kiện này
@@ -433,7 +449,36 @@ static void kiemTraThoiGian () {
 }
 
 // =====================================================================
-// 10. NGỦ
+// 10. GỬI TRẠNG THÁI SANG ESP PHỤ
+// =====================================================================
+// Cuối mỗi vòng taskFSM: điền trạng thái hiển thị từ dữ liệu FSM (không sửa biến nào) rồi gửi.
+// Gửi mọi vòng (~10 gói/s, 24 byte/gói) nên ESP phụ không bao giờ bị lệch trạng thái.
+static void guiTrangThaiChoEspPhu () {
+    TrangThaiHeThong trangThai = {
+        .manHinh         = manHinh,
+        .thongBao        = thongBao,
+        .nganDangThaoTac = nganDangThaoTac,
+        .nutDangChon     = nutDangChon,
+        .coNguonAdapter  = coNguonAdapter,
+        .dangSuaO        = dangSuaO,
+    };
+    memcpy(trangThai.maDangNhap, maDangNhap, SO_O_MA);
+
+    // N = số giây còn lại của màn, làm tròn lên (0 nếu màn không đếm hoặc đã hết)
+    uint32_t thoiGianCho = thoiGianChoCuaMan[manHinh];
+    uint32_t daQua = pdTICKS_TO_MS(xTaskGetTickCount() - thoiDiemVaoMan);
+    if (thoiGianCho > daQua) trangThai.soGiayConLai = (thoiGianCho - daQua + 999) / 1000;
+
+    for (uint8_t i = 0; i < SO_NGAN; i++) {
+        trangThai.nganDaLienKet[i] = memcmp(UIDCuaNgan[i], UIDCuaNganTrong, DO_DAI_UID) != 0;
+        trangThai.nganDangMo[i] = nganDangMo[i];
+        trangThai.nganDangKhoa[i] = nganDangKhoa[i];
+    }
+    guiTrangThai(trangThai);
+}
+
+// =====================================================================
+// 11. NGỦ
 // =====================================================================
 // Đưa PN532 vào PowerDown, đặt nguồn đánh thức rồi deep sleep. Không trả về:
 // thức dậy là chạy lại app_main từ đầu (UIDCuaNgan còn nguyên nhờ RTC_DATA_ATTR).
@@ -454,7 +499,7 @@ static void kiemTraDiNgu () {
 }
 
 // =====================================================================
-// 11. TASK VÀ KHỞI TẠO
+// 12. TASK VÀ KHỞI TẠO
 // =====================================================================
 // Task FSM: vào màn chính, rồi lặp lại việc chờ sự kiện từ hàng đợi (tối đa 100 ms) và xử lý.
 static void taskFSM (void*) {
@@ -469,6 +514,7 @@ static void taskFSM (void*) {
         }
         kiemTraThoiGian();
         kiemTraDiNgu();
+        guiTrangThaiChoEspPhu();
     }
 }
 
@@ -479,10 +525,10 @@ void khoiTaoFSM (QueueHandle_t hangDoi, const bool mucCongTacBanDau[SO_NGAN], bo
     coNguonAdapter = coNguonAdapterBanDau;
     printf("Khoi dong: nguon adapter %s\n", coNguonAdapter ? "CO" : "MAT (chay pin)");
     for (uint8_t i = 0; i < SO_NGAN; i++) {
-        cuaDangMo[i] = (mucCongTacBanDau[i] == MUC_CUA_MO);
-        // servo thật = daKhoaNgan && !cuaDangMo: cửa đang mở thì để mở khóa, đóng lại thì khóa
-        printf("Khoi dong: cua ngan %d %s -> servo %s\n", i + 1, cuaDangMo[i] ? "MO" : "DONG",
-               (daKhoaNgan[i] && !cuaDangMo[i]) ? "KHOA" : "MO KHOA");
+        nganDangMo[i] = (mucCongTacBanDau[i] == MUC_CUA_MO);
+        nganDangKhoa[i] = !nganDangMo[i];                           // cửa đang mở thì để Unlock
+        printf("Khoi dong: cua ngan %d %s -> servo %s\n", i + 1, nganDangMo[i] ? "MO" : "DONG",
+               nganDangKhoa[i] ? "KHOA" : "MO KHOA");
     }
     xTaskCreate(taskFSM, "taskFSM", 4096, NULL, 5, NULL);
 }
