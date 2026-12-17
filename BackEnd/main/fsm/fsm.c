@@ -640,10 +640,10 @@ static void guiTrangThaiChoEspPhu () {
     bool denHan = xTaskGetTickCount() - thoiDiemGuiCuoi >= pdMS_TO_TICKS(CHU_KY_GUI_MS);
     if (!daDoi && !denHan) return;
 
-    guiTrangThai(trangThai);
-    // ESP phụ vẽ QR; gửi kèm mỗi lần để nó khởi động lại vẫn có
+    // Gửi QR trước trạng thái để ESP phụ không vẽ QR cũ khi vừa chuyển màn
     if (manHinh == MAN_WIFI_QR)   guiQR(layChuoiQR());
     if (manHinh == MAN_MA_MOI_QR) guiQR(chuoiQRMaMoi);
+    guiTrangThai(trangThai);
     daGui = trangThai;
     thoiDiemGuiCuoi = xTaskGetTickCount();
 }
