@@ -1,9 +1,15 @@
 #include <Arduino.h>
 #include "states_transfer.h"
+#include "servo_ctl.h"
 
 #define CHAN_RX 2               // Chân RX để nhận dữ liệu từ ESP chính
 #define CHAN_TX -1              // Không dùng TX để cần khai báo -1 để tránh dùng mặc định
 TrangThaiHeThong trangThaiNhan = {0};
+
+// ESP chính gửi 250 ms/gói: quá 1 s không có gói hợp lệ -> coi như mất liên kết, nhả servo
+static const uint32_t MAT_LIEN_KET_MS = 1000;
+static uint32_t thoiDiemNhanCuoi = 0;
+static bool dangMatLienKet = true;          // chưa nhận gói nào = chưa có liên kết
 // Tên màn và tên thông báo: thứ tự PHẢI khớp enum ManHinh / ThongBao trong BackEnd/main/fsm/fsm.c
 static const char *const TEN_MAN[] = {
     "00 KHOI DONG", "01 MAN CHINH", "02 NGAN MOI", "03 CHO MO CUA", "04 CUA DANG MO",
@@ -44,29 +50,46 @@ void setup() {
     Serial.begin(115200);
     Serial.setTxTimeoutMs(0);       // máy tính không mở cổng log thì bỏ log, không để loop() bị kẹt
 
-    // 2. UART1 (RX = GPIO2) nhận gói tin COBS từ ESP chính
+    // 2. Servo: chiếm kênh LEDC 0..2, cả 3 ở trạng thái NHẢ cho tới khi có gói đầu tiên
+    servoBatDau();
+
+    // 3. UART1 (RX = GPIO2) nhận gói tin COBS từ ESP chính
     Serial1.begin(115200, SERIAL_8N1, CHAN_RX, CHAN_TX);
     Serial1.setTimeout(50);
 }
 
-void loop() {
-    if (Serial1.available() > 0) {
-        uint8_t boDem[32];
+// Đọc một khung từ UART1. Trả về true nếu nhận được trạng thái hợp lệ (đã chép vào trangThaiNhan).
+static bool nhanTrangThai() {
+    if (Serial1.available() == 0) return false;
+    uint8_t boDem[32];
 
-        // Gom các byte cho tới dấu kết thúc khung 0x00 (không chép 0x00 vào boDem)
-        size_t soByteDoc = Serial1.readBytesUntil(0x00, boDem, sizeof(boDem));
-        if (soByteDoc == 0) return;
+    // Gom các byte cho tới dấu kết thúc khung 0x00 (không chép 0x00 vào boDem)
+    size_t soByteDoc = Serial1.readBytesUntil(0x00, boDem, sizeof(boDem));
+    if (soByteDoc == 0) return false;
 
-        // Gói = [loại gói] [struct]
-        uint8_t goi[sizeof(boDem)];
-        size_t doDaiGoi = cobsGiaiMa(boDem, soByteDoc, goi);
-        if (doDaiGoi != 1 + sizeof(TrangThaiHeThong) || goi[0] != LOAI_GOI_TRANG_THAI) {
-            Serial.printf("RX loi: khung %u byte, giai ma ra %u byte, loai 0x%02X\n",
-                          (unsigned)soByteDoc, (unsigned)doDaiGoi, doDaiGoi ? goi[0] : 0);
-            return;
-        }
-        soGoiNhan++;
-        memcpy(&trangThaiNhan, &goi[1], sizeof(TrangThaiHeThong));
-        inTrangThai(trangThaiNhan);
+    // Gói = [loại gói] [struct]
+    uint8_t goi[sizeof(boDem)];
+    size_t doDaiGoi = cobsGiaiMa(boDem, soByteDoc, goi);
+    if (doDaiGoi != 1 + sizeof(TrangThaiHeThong) || goi[0] != LOAI_GOI_TRANG_THAI) {
+        Serial.printf("RX loi: khung %u byte, giai ma ra %u byte, loai 0x%02X\n",
+                      (unsigned)soByteDoc, (unsigned)doDaiGoi, doDaiGoi ? goi[0] : 0);
+        return false;
     }
+    memcpy(&trangThaiNhan, &goi[1], sizeof(TrangThaiHeThong));
+    return true;
+}
+
+void loop() {
+    if (nhanTrangThai()) {
+        soGoiNhan++;
+        inTrangThai(trangThaiNhan);
+        servoDatTrangThai(trangThaiNhan.nganDangKhoa);
+        thoiDiemNhanCuoi = millis();
+        if (dangMatLienKet) { dangMatLienKet = false; Serial.println("Lien ket: da ket noi"); }
+    } else if (!dangMatLienKet && millis() - thoiDiemNhanCuoi > MAT_LIEN_KET_MS) {
+        dangMatLienKet = true;
+        Serial.println("Lien ket: MAT (qua 1 s khong co goi) -> nha ca 3 servo");
+        servoNhaTatCa();
+    }
+    servoXuLy();            // đổi từng servo một, cách nhau 250 ms
 }

@@ -136,6 +136,10 @@ Cửa:
 Servo:
   nganDangKhoa[3]    ĐẦU RA: true = Lock, false = Unlock. Chỉ khoaNgan() ghi, gửi nguyên
                      sang ESP phụ. Khởi động: = !nganDangMo (cửa đang mở thì để Unlock).
+  canKhoaSauKhoiDong[3]
+                     true = ngăn mở cửa lúc khởi động, chưa khóa. kiemTraKhoaSauKhoiDong()
+                     (mỗi vòng taskFSM): cửa đóng yên đủ 3 s (thoiDiemDongCua) thì khóa,
+                     không đổi màn. khoaNgan() xóa cờ này (luồng thao tác đã nắm ngăn).
 
 Nguồn và ngủ:
   coNguonAdapter     true = có adapter, false = đang chạy pin.

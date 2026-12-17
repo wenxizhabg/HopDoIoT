@@ -18,6 +18,7 @@
 #define SO_MAN_HINH 11
 #define MUC_CUA_MO  0       // mức công tắc khi cửa MỞ: đóng = 1, mở = 0
 #define THOI_GIAN_CHO_NGU   30000   // ms: thời gian timeout để chuyển vào deep sleep
+#define THOI_GIAN_KHOA_SAU_DONG 3000    // ms: ngăn mở lúc khởi động, cửa đóng yên đủ lâu thì tự khóa
 #define VI_TRI_XAC_NHAN 7       // màn NHẬP MÃ: con trỏ 0 = Quay lại, 1..6 = ô mã, 7 = Xác nhận
 
 // =====================================================================
@@ -98,6 +99,8 @@ static bool dangSuaO;                              // màn NHẬP MÃ: true = xo
 
 // Servo
 static bool nganDangKhoa [SO_NGAN];                // ĐẦU RA: servo Lock/Unlock, chỉ khoaNgan() ghi; khởi động theo cửa
+static bool canKhoaSauKhoiDong [SO_NGAN];          // ngăn mở cửa lúc khởi động: chờ cửa đóng yên đủ 3 s thì tự khóa
+static TickType_t thoiDiemDongCua [SO_NGAN];       // lúc cửa ngăn i chuyển sang đóng
 
 // =====================================================================
 // 5. HÀM BỔ TRỢ
@@ -120,6 +123,7 @@ static int8_t timNganTrong () {
 // Ghi nganDangKhoa (gửi nguyên sang ESP phụ) và in log.
 static void khoaNgan (int8_t ngan, bool khoa) {
     nganDangKhoa[ngan] = khoa;
+    canKhoaSauKhoiDong[ngan] = false;               // luồng thao tác đã nắm ngăn này
     printf("Servo ngan %d: %s\n", ngan + 1, khoa ? "KHOA" : "MO KHOA");
 }
 
@@ -419,6 +423,7 @@ static void xuLySuKien (SuKien* suKien) {
     if (suKien->loaiSuKien == SU_KIEN_NHAN && suKien->giaTriNhan != 0) return;   // thả nút: bỏ qua
     if (suKien->loaiSuKien == SU_KIEN_NGAN) {                       // không return: màn 03 vẫn cần tra bảng
         nganDangMo[suKien->soNgan - 1] = (suKien->giaTriDongMo == MUC_CUA_MO);
+        if (!nganDangMo[suKien->soNgan - 1]) thoiDiemDongCua[suKien->soNgan - 1] = xTaskGetTickCount();
         thoiDiemVaoMan = xTaskGetTickCount();                       // có thao tác cửa: đếm lại
     }
     if (suKien->loaiSuKien == SU_KIEN_NGUON_ADAPTER) {              // bảng không có lệnh cho sự kiện này
@@ -504,7 +509,22 @@ static void kiemTraDiNgu () {
 }
 
 // =====================================================================
-// 12. TASK VÀ KHỞI TẠO
+// 12. KHÓA NGĂN MỞ LÚC KHỞI ĐỘNG
+// =====================================================================
+// Ngăn có cửa mở lúc khởi động thì để Unlock; khi cửa đóng yên đủ THOI_GIAN_KHOA_SAU_DONG
+// thì tự khóa (không đổi màn). Cửa mở lại trong lúc chờ -> chờ lần đóng sau.
+static void kiemTraKhoaSauKhoiDong () {
+    for (uint8_t i = 0; i < SO_NGAN; i++) {
+        if (canKhoaSauKhoiDong[i] && !nganDangMo[i] &&
+            xTaskGetTickCount() - thoiDiemDongCua[i] >= pdMS_TO_TICKS(THOI_GIAN_KHOA_SAU_DONG)) {
+            printf("Ngan %d mo luc khoi dong, da dong du %d s -> khoa\n", i + 1, THOI_GIAN_KHOA_SAU_DONG / 1000);
+            khoaNgan(i, true);                      // khoaNgan() xóa luôn canKhoaSauKhoiDong[i]
+        }
+    }
+}
+
+// =====================================================================
+// 13. TASK VÀ KHỞI TẠO
 // =====================================================================
 // Task FSM: vào màn chính, rồi lặp lại việc chờ sự kiện từ hàng đợi (tối đa 100 ms) và xử lý.
 static void taskFSM (void*) {
@@ -518,6 +538,7 @@ static void taskFSM (void*) {
             xuLySuKien(&suKien);
         }
         kiemTraThoiGian();
+        kiemTraKhoaSauKhoiDong();
         kiemTraDiNgu();
         guiTrangThaiChoEspPhu();
     }
@@ -532,6 +553,7 @@ void khoiTaoFSM (QueueHandle_t hangDoi, const bool mucCongTacBanDau[SO_NGAN], bo
     for (uint8_t i = 0; i < SO_NGAN; i++) {
         nganDangMo[i] = (mucCongTacBanDau[i] == MUC_CUA_MO);
         nganDangKhoa[i] = !nganDangMo[i];                           // cửa đang mở thì để Unlock
+        canKhoaSauKhoiDong[i] = nganDangMo[i];                      // ... và tự khóa khi đóng yên đủ 3 s
         printf("Khoi dong: cua ngan %d %s -> servo %s\n", i + 1, nganDangMo[i] ? "MO" : "DONG",
                nganDangKhoa[i] ? "KHOA" : "MO KHOA");
     }
