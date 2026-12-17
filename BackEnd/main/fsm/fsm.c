@@ -451,9 +451,14 @@ static void kiemTraThoiGian () {
 // =====================================================================
 // 10. GỬI TRẠNG THÁI SANG ESP PHỤ
 // =====================================================================
-// Cuối mỗi vòng taskFSM: điền trạng thái hiển thị từ dữ liệu FSM (không sửa biến nào) rồi gửi.
-// Gửi mọi vòng (~10 gói/s, 24 byte/gói) nên ESP phụ không bao giờ bị lệch trạng thái.
+// Cuối mỗi vòng taskFSM: đủ CHU_KY_GUI_MS kể từ lần gửi trước thì điền trạng thái hiển thị
+// từ dữ liệu FSM (không sửa biến nào) rồi gửi. Gửi định kỳ 4 gói/s.
+#define CHU_KY_GUI_MS   250
 static void guiTrangThaiChoEspPhu () {
+    static TickType_t thoiDiemGuiCuoi;
+    if (xTaskGetTickCount() - thoiDiemGuiCuoi < pdMS_TO_TICKS(CHU_KY_GUI_MS)) return;
+    thoiDiemGuiCuoi = xTaskGetTickCount();
+
     TrangThaiHeThong trangThai = {
         .manHinh         = manHinh,
         .thongBao        = thongBao,

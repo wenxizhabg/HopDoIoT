@@ -4,6 +4,7 @@
 #include "driver/uart.h"
 #include <stdint.h>
 #include <stddef.h>
+#include <stdbool.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -12,14 +13,26 @@ extern "C" {
 #define CONG_UART UART_NUM_1
 #define RX_PIN 2
 
+// Byte đầu tiên của mỗi gói cho biết loại gói (PHẢI khớp BackEnd/main/states_transfer.h)
+#define LOAI_GOI_TRANG_THAI 0x01
+
+#define SO_O_MA         6       // mã quản trị 6 số
+#define O_CHUA_NHAP     0xFF    // maDangNhap[i]: ô chưa nhập số nào
+
+// Chép nguyên từ BackEnd/main/states_transfer.h: hai bên PHẢI giống hệt từng trường
+// (gửi nguyên struct qua UART, hai đầu cùng là ESP32-C3 nên bố cục byte giống nhau).
 typedef struct {
-    uint8_t trangThaiManHinh;
-    uint8_t trangThaiConTro;
-    uint8_t trangThaiDangKyNgan;
-    uint8_t trangThaiDongMoCuaNgang;
-    uint8_t trangThaiServo;
-    uint8_t thoiGianDemNguoc;
-    uint8_t trangThaiDuPhong;
+    uint8_t manHinh;                // ManHinh 0..10 (theo luong_giao_dien.txt)
+    uint8_t thongBao;               // trường hợp của màn 05 THÔNG BÁO
+    uint8_t nganDangThaoTac;        // k: 0..2
+    uint8_t nutDangChon;            // vị trí con trỏ trên màn
+    uint8_t soGiayConLai;           // N giây đếm ngược; 0 = màn không đếm
+    bool    nganDaLienKet[3];       // ngăn i đã liên kết với một thẻ
+    bool    nganDangMo[3];          // ĐẦU VÀO: cửa ngăn i Open (true) / Close
+    bool    nganDangKhoa[3];        // ĐẦU RA: servo ngăn i Lock (true) / Unlock
+    bool    coNguonAdapter;         // true = có adapter, false = chạy pin
+    uint8_t maDangNhap[SO_O_MA];    // màn 07: 0..9 hoặc O_CHUA_NHAP
+    bool    dangSuaO;               // màn 07: true = ô ở con trỏ đang sửa (hiện số thật)
 } TrangThaiHeThong;
 
 size_t cobsGiaiMa(const uint8_t *dauVao, size_t doDai, uint8_t *dauRa);
