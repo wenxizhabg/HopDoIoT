@@ -71,9 +71,25 @@ static uint8_t docUid (uint8_t uid[DO_DAI_UID]) {
 static QueueHandle_t hangDoiSuKien;
 static volatile bool yeuCauDungQuetThe = false;     // nguPN532 bật lên để xin dừng task quét
 static volatile bool daDungQuetThe = false;         // task quét bật lên khi đã dừng hẳn
+static volatile bool coQuetThe = true;              // FSM đặt: true ở màn chính, false ở màn khác
 
 static void taskQuetThe (void*) {
+    bool dangNgu = false;               // PN532 đang PowerDown vì không ở màn chính
+    uint8_t phanHoi[10];
     while (!yeuCauDungQuetThe) {
+        if (!coQuetThe) {               // không ở màn chính: không quét, cho PN532 ngủ (tắt sóng, tắt thạch anh)
+            if (!dangNgu) {
+                guiLenh(POWER_DOWN, sizeof(POWER_DOWN), phanHoi, sizeof(phanHoi));
+                dangNgu = true;
+            }
+            vTaskDelay(pdMS_TO_TICKS(100));
+            continue;
+        }
+        if (dangNgu) {                  // về màn chính: gói I2C đầu tiên đánh thức PN532
+            i2c_master_probe(busI2c, DIA_CHI, -1);
+            vTaskDelay(pdMS_TO_TICKS(5));   // chờ thạch anh PN532 chạy ổn định
+            dangNgu = false;
+        }
         SuKien suKien;
         suKien.loaiSuKien = SU_KIEN_THE;
         uint8_t doDaiThe = docUid(suKien.giaTriTheUID);
@@ -93,6 +109,10 @@ void nguPN532 () {
     uint8_t phanHoi[10];        // byte trạng thái + frame phản hồi D5 17 Status
     guiLenh(POWER_DOWN, sizeof(POWER_DOWN), phanHoi, sizeof(phanHoi));
     inLog("PN532 da ngu\n");
+}
+
+void datQuetThe (bool coQuet) {
+    coQuetThe = coQuet;
 }
 
 void khoiTaoPN532 (QueueHandle_t handDoi) {
