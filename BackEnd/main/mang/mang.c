@@ -13,6 +13,8 @@
 #include "nvs_flash.h"
 #include "network_provisioning/manager.h"
 #include "network_provisioning/scheme_ble.h"
+#include "protocomm_ble.h"
+#include "protocomm_security.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,6 +28,8 @@
 // Quá 1 chu kỳ mà chưa lấy được giờ = mất giờ. Cộng thêm 10 s vì lần trả lời kế tiếp
 // luôn về muộn hơn đúng 60 s một chút (thời gian gửi + chờ máy chủ), không thì icon nháy.
 #define HAN_MAT_GIO_MS      (CHU_KY_SNTP_MS + 10000)
+// Wi-Fi mới đã có IP: chờ app đọc kết quả rồi tự ngắt BLE mới báo xong; app không ngắt thì chờ tối đa 15 s
+#define CHO_APP_DOC_US      (15 * 1000000)
 
 static QueueHandle_t hangDoiSuKien;
 
@@ -45,9 +49,24 @@ static bool dangCapPhat;
 static char tenBLE [16];                        // PROV_xxxxxx
 static char maPop [12];
 static char chuoiQR [128];
+static volatile bool dtDangKetNoi;             // điện thoại đang nối BLE
+static volatile bool daVaoWifi;                // Wi-Fi mới có IP, chưa báo FSM
+static esp_timer_handle_t henBaoXong;
 
 static void guiSuKien (SuKien suKien) {
     xQueueSend(hangDoiSuKien, &suKien, 0);
+}
+
+static void baoTrangThaiCap (uint8_t trangThai) {
+    guiSuKien((SuKien){ .loaiSuKien = SU_KIEN_CAP_WIFI_TRANG_THAI, .trangThaiCap = trangThai });
+}
+
+// Báo FSM "đã kết nối Wi-Fi" đúng 1 lần: khi app ngắt BLE (đã đọc kết quả) hoặc hết 15 s chờ
+static void baoCapXong (void*) {
+    if (!daVaoWifi) return;
+    daVaoWifi = false;
+    esp_timer_stop(henBaoXong);
+    guiSuKien((SuKien){ .loaiSuKien = SU_KIEN_CAP_WIFI_XONG });
 }
 
 // =====================================================================
@@ -69,7 +88,27 @@ static void khiDenHenKetNoiLai (void*) {
 }
 
 static void xuLySuKienMang (void*, esp_event_base_t nguon, int32_t ma, void* duLieu) {
-    if (nguon == WIFI_EVENT && ma == WIFI_EVENT_STA_START) {            // driver đã chạy
+    if (nguon == PROTOCOMM_TRANSPORT_BLE_EVENT && ma == PROTOCOMM_TRANSPORT_BLE_CONNECTED) {    // điện thoại nối BLE
+        dtDangKetNoi = true;
+        inLog("Mang: dien thoai ket noi BLE\n");
+        baoTrangThaiCap(CAP_DA_KET_NOI);
+
+    } else if (nguon == PROTOCOMM_TRANSPORT_BLE_EVENT && ma == PROTOCOMM_TRANSPORT_BLE_DISCONNECTED) {  // điện thoại ngắt BLE
+        dtDangKetNoi = false;
+        inLog("Mang: dien thoai ngat BLE\n");
+        if (daVaoWifi) baoCapXong(NULL);                    // app đọc xong kết quả rồi mới ngắt
+        else baoTrangThaiCap(CAP_DA_NGAT);                  // BLE vẫn phát lại, quét QR là nối lại được
+
+    } else if (nguon == PROTOCOMM_SECURITY_SESSION_EVENT && ma == PROTOCOMM_SECURITY_SESSION_CREDENTIALS_MISMATCH) {  // sai pop
+        inLog("Mang: sai ma pop\n");
+        baoTrangThaiCap(CAP_SAI_POP);
+
+    } else if (nguon == NETWORK_PROV_EVENT && ma == NETWORK_PROV_WIFI_CRED_RECV) {  // nhận tên + mật khẩu Wi-Fi
+        wifi_sta_config_t* wifiMoi = duLieu;
+        inLog("Mang: nhan Wi-Fi \"%s\", dang ket noi\n", (char*)wifiMoi->ssid);
+        baoTrangThaiCap(CAP_DANG_VAO_WIFI);
+
+    } else if (nguon == WIFI_EVENT && ma == WIFI_EVENT_STA_START) {            // driver đã chạy
         if (coCauHinh) esp_wifi_connect();
 
     } else if (nguon == WIFI_EVENT && ma == WIFI_EVENT_STA_DISCONNECTED) {  // mất / không vào được Wi-Fi
@@ -86,13 +125,18 @@ static void xuLySuKienMang (void*, esp_event_base_t nguon, int32_t ma, void* duL
 
     } else if (nguon == NETWORK_PROV_EVENT && ma == NETWORK_PROV_WIFI_CRED_FAIL) {  // Wi-Fi điện thoại gửi không vào được
         network_prov_wifi_sta_fail_reason_t* lyDo = duLieu;
-        uint8_t loi = (*lyDo == NETWORK_PROV_WIFI_STA_AUTH_ERROR) ? LOI_WIFI_SAI_MAT_KHAU : LOI_WIFI_KHONG_THAY_MANG;
         network_prov_mgr_reset_wifi_sm_state_on_failure();  // cho điện thoại gửi Wi-Fi lại lần nữa
-        guiSuKien((SuKien){ .loaiSuKien = SU_KIEN_CAP_WIFI_LOI, .loiCapWifi = loi });
+        baoTrangThaiCap(*lyDo == NETWORK_PROV_WIFI_STA_AUTH_ERROR ? CAP_SAI_MAT_KHAU : CAP_KHONG_THAY_MANG);
 
     } else if (nguon == NETWORK_PROV_EVENT && ma == NETWORK_PROV_WIFI_CRED_SUCCESS) {  // Wi-Fi mới đã có IP
         coCauHinh = true;
-        guiSuKien((SuKien){ .loaiSuKien = SU_KIEN_CAP_WIFI_XONG });
+        daVaoWifi = true;
+        if (!dtDangKetNoi) {                                // điện thoại đã ngắt từ trước: báo luôn
+            baoCapXong(NULL);
+        } else {                                            // chờ app đọc kết quả rồi ngắt
+            baoTrangThaiCap(CAP_DA_VAO_WIFI);
+            esp_timer_start_once(henBaoXong, CHO_APP_DOC_US);
+        }
     }
 }
 
@@ -115,12 +159,16 @@ static void taskCapWifi (void*) {
             network_prov_mgr_init(cauHinh);                 // chuẩn bị bộ cấp Wi-Fi
             network_prov_mgr_disable_auto_stop(1000);       // không tự dừng sau khi cấp xong: chỉ FSM ra lệnh tắt
             dangCapPhat = true;
+            dtDangKetNoi = false;
+            daVaoWifi = false;
             network_prov_mgr_start_provisioning(NETWORK_PROV_SECURITY_1, maPop, tenBLE, NULL);  // phát BLE tên tenBLE, cần mã pop
             inLog("Mang: bat BLE %s, pop %s\n", tenBLE, maPop);
 
         } else if (lenh == LENH_TAT && dangCapPhat) {
             network_prov_mgr_deinit();                      // tắt BLE, dọn bộ cấp Wi-Fi
             dangCapPhat = false;
+            daVaoWifi = false;                              // không báo xong sau khi đã rời màn
+            esp_timer_stop(henBaoXong);
             inLog("Mang: tat BLE\n");
             if (!coIP) {                                    // cấp hỏng / bỏ dở: quay về Wi-Fi cũ
                 esp_wifi_disconnect();
@@ -180,12 +228,16 @@ void khoiTaoMang (QueueHandle_t hangDoi) {
     wifi_init_config_t cauHinhDriver = WIFI_INIT_CONFIG_DEFAULT();
     esp_wifi_init(&cauHinhDriver);                  // khởi tạo driver Wi-Fi
 
-    // Nghe sự kiện: cả 3 nguồn cùng vào xuLySuKienMang
+    // Nghe sự kiện: mọi nguồn cùng vào xuLySuKienMang
     esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, xuLySuKienMang, NULL);
     esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, xuLySuKienMang, NULL);
     esp_event_handler_register(NETWORK_PROV_EVENT, ESP_EVENT_ANY_ID, xuLySuKienMang, NULL);
+    esp_event_handler_register(PROTOCOMM_TRANSPORT_BLE_EVENT, ESP_EVENT_ANY_ID, xuLySuKienMang, NULL);     // điện thoại nối / ngắt BLE
+    esp_event_handler_register(PROTOCOMM_SECURITY_SESSION_EVENT, ESP_EVENT_ANY_ID, xuLySuKienMang, NULL);  // đúng / sai pop
     const esp_timer_create_args_t hen = { .callback = khiDenHenKetNoiLai };
     esp_timer_create(&hen, &henKetNoiLai);          // hẹn giờ chạy 1 lần, dùng để kết nối lại
+    const esp_timer_create_args_t henXong = { .callback = baoCapXong };
+    esp_timer_create(&henXong, &henBaoXong);        // chờ app đọc kết quả tối đa 15 s
 
     // Nạp Wi-Fi đã lưu rồi chạy
     esp_wifi_restore();                             // xóa Wi-Fi cũ driver tự lưu trong flash (nếu có)

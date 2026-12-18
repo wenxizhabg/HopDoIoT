@@ -116,8 +116,8 @@ static void inTrangThai(const TrangThaiHeThong &tt) {
     Serial.printf(" | tro %u | k %d | N %us | %s |", tt.nutDangChon, tt.nganDangThaoTac + 1,
                   tt.soGiayConLai, tt.coNguonAdapter ? "ADAPTER" : "PIN");
     static const char *const TEN_MANG[] = { "WIFI MAT", "WIFI ?", "WIFI OK" };
-    Serial.printf(" %s %02u:%02u loiWifi %u |", tt.trangThaiMang < 3 ? TEN_MANG[tt.trangThaiMang] : "??",
-                  tt.gio, tt.phut, tt.loiCapWifi);
+    Serial.printf(" %s %02u:%02u capWifi %u |", tt.trangThaiMang < 3 ? TEN_MANG[tt.trangThaiMang] : "??",
+                  tt.gio, tt.phut, tt.trangThaiCap);
     for (int i = 0; i < 3; i++) {
         Serial.printf(" N%d %s/%s/%s", i + 1,
                       tt.nganDaLienKet[i] ? "LIENKET" : "TRONG",

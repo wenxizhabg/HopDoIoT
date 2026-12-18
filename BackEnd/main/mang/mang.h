@@ -12,7 +12,7 @@
 //   layChuoiQR()           chuỗi JSON để ESP phụ vẽ QR
 //   dungCapWifi()          rời màn WIFI QR (Quay lại / hết giờ)
 //   layIP()                hiện địa chỉ trang web ở màn Quản trị
-// Kết quả báo về FSM qua hàng đợi: SU_KIEN_CAP_WIFI_XONG, SU_KIEN_CAP_WIFI_LOI.
+// Báo về FSM qua hàng đợi: SU_KIEN_CAP_WIFI_TRANG_THAI (điện thoại nối / ngắt / lỗi...), SU_KIEN_CAP_WIFI_XONG.
 
 typedef enum {
     MANG_MAT,           // chưa có IP                                   -> icon wifi_off

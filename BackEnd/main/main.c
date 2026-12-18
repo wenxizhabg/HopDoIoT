@@ -1,5 +1,6 @@
 #include "cong_tac/cong_tac.h"
 #include "driver/gpio.h"
+#include "esp_system.h"
 #include "freertos/idf_additions.h"
 #include "fsm/fsm.h"
 #include "log_web/log_web.h"
@@ -14,6 +15,8 @@
 // Cấp điện, reset hay thức dậy từ deep sleep đều chạy lại từ đây.
 void app_main(void) {
     gpio_deep_sleep_hold_dis();             // bỏ giữ chân từ lần ngủ trước
+    // 1 = cấp điện, 3 = reset mềm, 4 = panic, 5/6/7 = watchdog, 8 = thức từ deep sleep, 9 = brownout (sụt áp), 11 = USB
+    inLog("Khoi dong: ly do reset %d\n", esp_reset_reason());
     QueueHandle_t hangDoiSuKien = xQueueCreate(16, sizeof(SuKien));
 
     // 1. Cấu hình đầu vào trạng thái rồi ĐỌC NGAY (các task chỉ báo khi đổi)

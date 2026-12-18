@@ -131,7 +131,7 @@ static bool dangSuaO;                              // màn nhập mã: true = đ
 static bool dangQuanTriWeb;                        // web đã đăng nhập, chưa đăng xuất / hết giờ
 
 // Mạng
-static uint8_t loiCapWifi;                         // màn WIFI QR: lý do lỗi lần cấp gần nhất (LOI_WIFI_...)
+static uint8_t trangThaiCap;                       // màn WIFI QR: điện thoại đang tới bước nào (CAP_...)
 static bool capWifiTuQuanTri;                      // màn WIFI QR vào từ CẤU HÌNH (quay về CẤU HÌNH) hay từ MÀN CHÍNH
 
 // Servo
@@ -302,11 +302,7 @@ static bool laThongBaoMang (SuKien* suKien) {
     return thongBao == TB_DA_KET_NOI_WIFI;
 }
 
-// [ĐIỀU KIỆN] Màn WIFI QR vào từ CẤU HÌNH của quản trị.
-static bool laCapWifiTuQuanTri (SuKien* suKien) {
-    return capWifiTuQuanTri;
-}
-
+// [ĐIỀU KIỆN] Màn WIFI QR vào từ CẤU HÌNH của quản trị và đang chọn Quay lại.
 static bool laCapWifiTuQuanTriVaChonNutTrai (SuKien* suKien) {
     return capWifiTuQuanTri && dangChonNutTrai(suKien);
 }
@@ -451,7 +447,7 @@ static void luuMaMoi (SuKien* suKien) {
 // Nhớ vào từ đâu (manHinh lúc này vẫn là màn cũ) để Quay lại / xong đi về đúng chỗ.
 static void batDauCapWifiTuFSM (SuKien* suKien) {
     capWifiTuQuanTri = manHinh == MAN_CAU_HINH;
-    loiCapWifi = LOI_WIFI_KHONG;
+    trangThaiCap = CAP_CHO_DIEN_THOAI;
     batDauCapWifi();
 }
 
@@ -461,9 +457,12 @@ static void dungCapWifiTuFSM (SuKien* suKien) {
     dungCapWifi();
 }
 
-// [HÀNH ĐỘNG] Wi-Fi điện thoại gửi không vào được: ghi lý do để màn QR hiện, chờ gửi lại.
-static void ghiLoiCapWifi (SuKien* suKien) {
-    loiCapWifi = suKien->loiCapWifi;
+// [HÀNH ĐỘNG] Điện thoại đổi trạng thái (nối / ngắt / gửi Wi-Fi / lỗi): ghi lại để màn QR hiện.
+// Vừa báo sai mật khẩu / không thấy mạng mà app ngắt BLE thì giữ lỗi đó (người dùng cần biết lý do).
+static void ghiTrangThaiCap (SuKien* suKien) {
+    bool dangLoi = trangThaiCap == CAP_SAI_MAT_KHAU || trangThaiCap == CAP_KHONG_THAY_MANG;
+    if (dangLoi && suKien->trangThaiCap == CAP_DA_NGAT) return;
+    trangThaiCap = suKien->trangThaiCap;
 }
 
 static void thongBaoDaKetNoiWifi (SuKien* suKien) {
@@ -574,9 +573,8 @@ static const DieuHuong bangDieuHuong [] = {
 //  ---- 11 WIFI QR: [Quay lại], điện thoại quét QR để cấp Wi-Fi qua BLE ----
     {MAN_WIFI_QR,   SU_KIEN_NHAN,   laCapWifiTuQuanTriVaChonNutTrai, dungCapWifiTuFSM,              MAN_CAU_HINH},
     {MAN_WIFI_QR,   SU_KIEN_NHAN,   dangChonNutTrai,    dungCapWifiTuFSM,                           MAN_CHINH},
-    {MAN_WIFI_QR,   SU_KIEN_CAP_WIFI_LOI,dieuKienLuonDung, ghiLoiCapWifi,                           MAN_WIFI_QR},   // ở lại, hiện lý do, chờ gửi lại
-    {MAN_WIFI_QR,   SU_KIEN_CAP_WIFI_XONG,dieuKienLuonDung, thongBaoDaKetNoiWifi,                     MAN_THONG_BAO},      // BLE tắt khi rời thông báo (app kịp đọc kết quả)
-    {MAN_WIFI_QR,   SU_KIEN_HET_GIO,laCapWifiTuQuanTri, dungCapWifiTuFSM,                           MAN_QUAN_TRI},
+    {MAN_WIFI_QR,   SU_KIEN_CAP_WIFI_TRANG_THAI,        dieuKienLuonDung, ghiTrangThaiCap,          MAN_WIFI_QR},   // ở lại, hiện trạng thái, đếm lại 180 s
+    {MAN_WIFI_QR,   SU_KIEN_CAP_WIFI_XONG,              dieuKienLuonDung, thongBaoDaKetNoiWifi,     MAN_THONG_BAO},      // app đã đọc kết quả, BLE tắt khi rời thông báo
     {MAN_WIFI_QR,   SU_KIEN_HET_GIO,dieuKienLuonDung,   dungCapWifiTuFSM,                           MAN_CHINH},
 
 
@@ -618,6 +616,7 @@ static void chuyenMan (ManHinh manMoi) {
         nutDangChon = (manMoi == MAN_CHON_NGAN) ? nganDangThaoTac + 1 : 0;
     }
     manHinh = manMoi;
+    datQuetThe(manMoi == MAN_CHINH);                                // chỉ màn chính dùng thẻ
     inLog("Chuyen sang man %02d (ngan %d, ly do %d, thong bao %d)\n", manMoi, nganDangThaoTac + 1, lyDoMoNgan, thongBao);
 }
 
@@ -695,7 +694,7 @@ static void guiTrangThaiChoEspPhu () {
         .dangSuaO        = dangSuaO,
         .trangThaiMang   = layTrangThaiMang(),
         .gio             = 0xFF,
-        .loiCapWifi      = loiCapWifi,
+        .trangThaiCap    = trangThaiCap,
     };
     uint32_t ip = layIP();
     memcpy(trangThai.ip, &ip, 4);

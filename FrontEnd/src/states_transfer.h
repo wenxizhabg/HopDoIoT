@@ -33,7 +33,7 @@ typedef struct {
     uint8_t trangThaiMang;          // 0 = mất Wi-Fi, 1 = có Wi-Fi chưa có giờ, 2 = đủ (Wi-Fi + giờ)
     uint8_t gio, phut;              // giờ hiện tại (UTC+7); gio = 0xFF: chưa từng có giờ
     uint8_t ngay, thang, nam;       // ngày hiện tại, nam = năm - 2000 (chỉ đúng khi gio != 0xFF)
-    uint8_t loiCapWifi;             // màn WIFI QR: 0 = chưa lỗi, 1 = sai mật khẩu, 2 = không thấy mạng
+    uint8_t trangThaiCap;           // màn WIFI QR: CAP_... trong BackEnd/main/su_kien.h (0 = chờ điện thoại)
     uint8_t ip[4];                  // IP của tủ a.b.c.d (màn Quản trị hiện địa chỉ web), toàn 0 = chưa có
 } TrangThaiHeThong;
 

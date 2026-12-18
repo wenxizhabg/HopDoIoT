@@ -328,10 +328,19 @@ static void soanChu(const TrangThaiHeThong &tt, char *td, char *mt, size_t n) { 
         break;
     }
     case MAN_WIFI_QR: {                             // màn QR không có tiêu đề, chỉ có hướng dẫn
-        const char *loi = tt.loiCapWifi == 1 ? "Sai mật khẩu, hãy gửi lại"
-                        : tt.loiCapWifi == 2 ? "Không thấy mạng, hãy gửi lại"
-                        : "Quét bằng ứng dụng ESP BLE Provisioning";
-        snprintf(mt, n, "%s\nCòn %u giây", loi, tt.soGiayConLai);
+        // thứ tự theo CAP_... trong BackEnd/main/su_kien.h
+        static const char *const BUOC_CAP[] = {
+            "Quét bằng ứng dụng ESP BLE Provisioning",  // 0 chờ điện thoại
+            "Sai mật khẩu, hãy gửi lại",                // 1
+            "Không thấy mạng, hãy gửi lại",             // 2
+            "Điện thoại đã kết nối, hãy chọn Wi-Fi",    // 3
+            "Sai mã QR, hãy quét lại",                  // 4 quét QR cũ
+            "Đang vào Wi-Fi…",                          // 5
+            "Đã vào Wi-Fi, chờ điện thoại xác nhận",    // 6
+            "Điện thoại đã ngắt, hãy quét lại QR",      // 7
+        };
+        const char *buoc = tt.trangThaiCap < 8 ? BUOC_CAP[tt.trangThaiCap] : BUOC_CAP[0];
+        snprintf(mt, n, "%s\nCòn %u giây", buoc, tt.soGiayConLai);
         break;
     }
 

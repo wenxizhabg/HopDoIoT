@@ -15,9 +15,17 @@ network_provisioning làm sẵn. Mình chỉ gọi vài hàm và nghe vài sự 
   dungCapWifi()          rời màn WIFI QR (Quay lại / hết giờ): tắt BLE.
 
 Sự kiện module gửi vào hàng đợi cho FSM:
-  SU_KIEN_CAP_WIFI_XONG  điện thoại cấp Wi-Fi, đã có IP.
-  SU_KIEN_CAP_WIFI_LOI   Wi-Fi điện thoại gửi không vào được (loiCapWifi = sai mật khẩu
-                         / không thấy mạng). Điện thoại gửi lại được.
+  SU_KIEN_CAP_WIFI_TRANG_THAI  điện thoại đổi bước (trangThaiCap = CAP_...):
+      PROTOCOMM_TRANSPORT_BLE_CONNECTED            -> CAP_DA_KET_NOI
+      PROTOCOMM_SECURITY_SESSION_CREDENTIALS_MISMATCH -> CAP_SAI_POP (quét QR cũ)
+      NETWORK_PROV_WIFI_CRED_RECV                  -> CAP_DANG_VAO_WIFI
+      NETWORK_PROV_WIFI_CRED_FAIL                  -> CAP_SAI_MAT_KHAU / CAP_KHONG_THAY_MANG
+      NETWORK_PROV_WIFI_CRED_SUCCESS               -> CAP_DA_VAO_WIFI (chờ app đọc kết quả)
+      PROTOCOMM_TRANSPORT_BLE_DISCONNECTED         -> CAP_DA_NGAT (BLE tự phát lại, quét lại được)
+  SU_KIEN_CAP_WIFI_XONG  Wi-Fi mới có IP VÀ app đã đọc kết quả: báo khi điện thoại ngắt BLE
+                         sau CRED_SUCCESS, app không ngắt thì sau 15 s. Nhờ vậy app kịp
+                         hiện "connected" trước khi FSM tắt BLE.
+  Không có sự kiện "app đã đọc trạng thái": dùng lúc điện thoại ngắt BLE thay thế.
 
 
 2. WI-FI VÀ GIỜ

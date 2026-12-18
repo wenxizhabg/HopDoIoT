@@ -84,9 +84,8 @@ Bảng hiện tại:
   -- 11 WIFI QR: [Quay lại], 180 s --
   MAN_WIFI_QR      NHAN      laCapWifiTuQuanTriVaChonNutTrai dungCapWifiTuFSM                     MAN_CAU_HINH
   MAN_WIFI_QR      NHAN      dangChonNutTrai              dungCapWifiTuFSM                        MAN_CHINH
-  MAN_WIFI_QR      CAP_WIFI_LOI  dieuKienLuonDung         ghiLoiCapWifi                           MAN_WIFI_QR
+  MAN_WIFI_QR      CAP_WIFI_TRANG_THAI dieuKienLuonDung   ghiTrangThaiCap                         MAN_WIFI_QR
   MAN_WIFI_QR      CAP_WIFI_XONG dieuKienLuonDung         thongBaoDaKetNoiWifi                    MAN_THONG_BAO
-  MAN_WIFI_QR      HET_GIO   laCapWifiTuQuanTri           dungCapWifiTuFSM                        MAN_QUAN_TRI
   MAN_WIFI_QR      HET_GIO   dieuKienLuonDung             dungCapWifiTuFSM                        MAN_CHINH
   -- 12 MÃ MỚI QR: [Quay lại] [Tiếp tục], 180 s --
   MAN_MA_MOI_QR    NHAN      dangChonNutTrai              hanhDongKhongLamGi                      MAN_CAU_HINH
@@ -296,7 +295,9 @@ Nguồn và ngủ:
   coNguonAdapter     true = có adapter, false = đang chạy pin.
 
 Mạng:
-  loiCapWifi         Màn WIFI QR: lý do lỗi lần cấp gần nhất (LOI_WIFI_...).
+  trangThaiCap       Màn WIFI QR: điện thoại đang tới bước nào (CAP_... trong su_kien.h).
+                     Mỗi lần đổi là ở lại màn QR và đếm lại 180 s. Đang báo lỗi mà
+                     điện thoại ngắt thì giữ lỗi.
   capWifiTuQuanTri   Màn WIFI QR vào từ CẤU HÌNH (true) hay từ MÀN CHÍNH (false).
                      batDauCapWifiTuFSM ghi, lúc manHinh vẫn là màn cũ.
 
