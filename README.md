@@ -1,75 +1,67 @@
-# Tủ đồ thông minh 3 ngăn
+# Tủ đồ thông minh 3 ngăn — IoT
 
-Hệ thống quản lý tủ giữ đồ tự động 3 ngăn sử dụng kiến trúc hai vi điều khiển **ESP32-C3** phân tách độc lập giữa **Khối điều khiển trung tâm** và **Khối giao diện và chấp hành**, giao tiếp một chiều qua UART.
+Tủ giữ đồ 3 ngăn: chạm thẻ RFID/NFC để nhận ngăn, chạm lại để lấy đồ. Quản trị trên tủ bằng núm xoay hoặc từ xa qua trình duyệt, đăng nhập bằng mã TOTP.
 
-## 1. Kiến trúc phần cứng
+Tài liệu khác ở tầng này:
 
-* **ESP32-C3 chính (Khối điều khiển trung tâm) đọc đầu vào:**
+| File | Nội dung |
+|---|---|
+| [tinh_nang.md](tinh_nang.md) | Các tính năng nổi bật |
+| [huong_dan_su_dung.md](huong_dan_su_dung.md) | Cách dùng từng bước, các mốc thời gian, xử lý tình huống |
+| [luong_giao_dien.txt](luong_giao_dien.txt) | 16 màn hình: chữ hiện, nút, chuyển màn, thời gian chờ (chung cho hai khối) |
+| [SCH_Schematic1_1-P1_2026-12-12.svg](SCH_Schematic1_1-P1_2026-12-12.svg) | Sơ đồ nguyên lý |
 
-  * Đầu đọc thẻ RFID/NFC PN532 (I2C: SDA `IO2`, SCL `IO3`).
+---
 
-  * Rotary Encoder có nút nhấn (CLK `IO10`, DT `IO1`, SW `IO0`) để điều hướng giao diện.
+## 1. Hai khối
 
-  * 3 công tắc hành trình (`IO7`, `IO6`, `IO5`) giám sát trạng thái đóng/mở của 3 ngăn tủ.
+```
+                 ┌──────────────────────────┐  UART 1 chiều  ┌──────────────────────────┐
+ PN532 (I2C) ──> │                          │  115200 baud   │                          │ ──> Màn ST7789 320x240
+ Encoder ──────> │  ESP CHÍNH  (BackEnd/)   │ ─────────────> │  ESP PHỤ  (FrontEnd/)    │ ──> Đèn nền (PWM)
+ 3 công tắc ───> │  ESP-IDF, FreeRTOS       │                │  Arduino, LVGL           │ ──> 3 servo khóa
+ Chân adapter ─> │  logic tủ, mạng, web     │                │  vẽ giao diện, giữ khóa  │
+                 └──────────────────────────┘                └──────────────────────────┘
+                        │ Wi-Fi / BLE
+                        └──> router (SNTP, web quản trị), điện thoại (cấp Wi-Fi)
+```
 
-  * Tín hiệu (`IO4`) giám sát nguồn điện lưới để phát hiện mất điện và chuyển sang chạy pin.
+| Khối | Phần cứng | Việc làm | Chi tiết |
+|---|---|---|---|
+| ESP chính | ESP32-C3, PN532, rotary encoder, 3 công tắc hành trình, chân phát hiện adapter | Đọc mọi đầu vào, chạy máy trạng thái (FSM), Wi-Fi, SNTP, cấp Wi-Fi qua BLE, TOTP, web quản trị | [BackEnd/README.md](BackEnd/README.md) |
+| ESP phụ | ESP32-C3, màn TFT ST7789 320x240, 3 servo | Nhận trạng thái, vẽ màn hình, đặt servo theo trạng thái | [FrontEnd/README.md](FrontEnd/README.md) |
 
-* **ESP32-C3 phụ (Khối giao diện và chấp hành) xuất đầu ra:**
+ESP phụ không có logic riêng: nhận gói nào thì vẽ và đặt servo theo gói đó.
 
-  * Hiển thị giao diện người dùng (UI), các biểu tượng trạng thái và mã QR lên màn hình TFT 2.8 inch 320×240 (SPI: SCK `IO4`, MOSI `IO6`, CS `IO7`, DC `IO5`, RST `IO3`, BL `IO2`).
+## 2. Giao tiếp giữa hai khối
 
-  * Điều khiển 3 động cơ Servo (`IO0`, `IO1`, `IO10`) đóng/mở chốt khóa cho 3 ngăn tủ.
+- UART một chiều ESP chính → ESP phụ, 115200 baud, khung COBS, mỗi khung kết thúc bằng byte `0x00`.
+- 2 loại gói:
 
-* **Giao tiếp giữa hai vi điều khiển (Khối điều khiển trung tâm** $\rightarrow$ **Khối giao diện và chấp hành):**
+| Byte đầu | Nội dung |
+|---|---|
+| `0x01` | Trạng thái `TrangThaiHeThong`: màn, thông báo, ngăn đang thao tác, con trỏ, đếm ngược, 3 ngăn (có chủ / cửa / servo), 6 ô mã, nguồn, mạng, giờ, bước cấp Wi-Fi, IP |
+| `0x02` | Chuỗi QR, chỉ ở 2 màn QR, gửi trước gói trạng thái |
 
-  * Truyền dữ liệu một chiều qua UART (TX `IO21` nối sang RX `IO20`) để đồng bộ trạng thái màn hình, vị trí con trỏ điều hướng, góc đóng/mở của 3 servo, trạng thái ngủ sâu (Deep Sleep) và dùng chính đường truyền này để đánh thức khối giao diện khi hệ thống hoạt động trở lại.
+- Gửi ngay khi trạng thái đổi, không đổi thì gửi lại mỗi 250 ms.
+- Struct `TrangThaiHeThong` khai báo giống hệt ở `BackEnd/main/states_transfer.h` và `FrontEnd/src/states_transfer.h`.
 
-## 2. Luồng thao tác người dùng (User Stories)
+## 3. Nguồn, ngủ và dữ liệu
 
-### A. Người dùng phổ thông (Sử dụng thẻ RFID/NFC)
+| Tình huống | Hệ thống làm gì |
+|---|---|
+| Có adapter | Nuôi cả hệ thống, kể cả servo. Không ngủ. |
+| Mất adapter (chạy pin) | Các nút mở ngăn bị tắt; vẫn nhận thẻ và vào quản trị. |
+| Chạy pin, ở màn chính, 30 s không thao tác | ESP chính cho PN532 ngủ, giữ mức các chân, deep sleep. ESP phụ mất 3 gói liền (750 ms) thì nhả servo, tắt màn, deep sleep. |
+| Thức dậy | ESP chính: nhấn / xoay núm hoặc có adapter lại. ESP phụ: chân RX đổi mức khi ESP chính gửi gói. |
 
-* **Gửi đồ (Thẻ chưa đăng ký ngăn):**
+- Chủ các ngăn, giờ nhận ngăn, khóa TOTP và Wi-Fi nằm trong RTC RAM (`RTC_DATA_ATTR`): giữ qua deep sleep, mất khi cắt hẳn nguồn. Không ghi flash.
 
-  1. Tại màn hình chờ, người dùng chạm thẻ RFID/NFC vào đầu đọc.
+## 4. Thư mục
 
-  2. Hệ thống tự động tìm ngăn trống và gợi ý trên màn hình.
-
-  3. Người dùng xoay/nhấn encoder chọn **Nhận ngăn** $\rightarrow$ Servo mở chốt khóa, màn hình đếm ngược 5 giây chờ mở cửa.
-
-  4. Người dùng mở cửa cất đồ rồi đóng cửa lại $\rightarrow$ Hệ thống xác nhận gắn thẻ với ngăn đó và tự động khóa chốt sau 1 giây cửa đóng ổn định. *(Nếu hết 5 giây không mở cửa hoặc bấm Quay lại, hệ thống hủy thao tác và khóa lại).*
-
-* **Lấy đồ tạm thời hoặc Trả ngăn (Thẻ đã giữ ngăn):**
-
-  1. Tại màn hình chờ, người dùng chạm thẻ đang giữ ngăn vào đầu đọc.
-
-  2. Màn hình hiển thị 2 tùy chọn:
-
-     * **Lấy tạm:** Mở khóa để lấy/thêm đồ rồi đóng cửa lại; quyền sở hữu ngăn của thẻ vẫn được giữ nguyên.
-
-     * **Trả ngăn:** Mở khóa để lấy toàn bộ đồ rồi đóng cửa lại; hệ thống xóa liên kết thẻ và trả ngăn về trạng thái trống.
-
-### B. Quản trị viên (Cấu hình & Quản lý tủ)
-
-* **Cấu hình mạng & Đồng bộ thời gian:**
-
-  1. Tại màn hình chờ, nhấn nút **Quản trị**. Nếu tủ chưa có giờ chuẩn từ internet, hệ thống tự động mở màn hình **Mã QR cấp Wi-Fi (BLE Provisioning)**.
-
-  2. Quản trị viên dùng điện thoại quét mã QR để gửi thông tin Wi-Fi; tủ tự kết nối mạng và đồng bộ giờ thực qua SNTP.
-
-* **Đăng nhập & Thao tác quản trị:**
-
-  1. Nhập mã PIN 6 chữ số bằng cách xoay và nhấn encoder (mặc định `000000` khi chưa thiết lập bảo mật, hoặc mã 6 số từ ứng dụng Google Authenticator/TOTP). Nhập sai 3 lần liên tiếp sẽ bị khóa tạm thời (nhân đôi thời gian sau mỗi lần khóa).
-
-  2. Trong **Menu Quản trị**, quản trị viên có thể:
-
-     * **Quản lý ngăn:** Xem trạng thái từng ngăn, ra lệnh **Mở ngăn** khẩn cấp hoặc **Thu hồi** quyền giữ ngăn của người dùng.
-
-     * **Cài đặt:** Đổi mạng Wi-Fi mới hoặc tạo khóa bảo mật TOTP mới (quét mã QR vào app xác thực và nhập lại mã 6 số để kích hoạt).
-
-     * Truy cập địa chỉ IP của tủ trên trình duyệt web (đăng nhập bằng mã TOTP) để giám sát và mở/thu hồi ngăn từ xa.
-
-### C. Vận hành khi mất điện lưới
-
-* Khi mất điện lưới, hệ thống tự động chuyển sang nguồn pin dự phòng và tạm khóa các thao tác mở ngăn (do servo dùng nguồn điện lưới).
-
-* Nếu không có thao tác người dùng trong 30 giây và tất cả cửa đều đang đóng, Khối điều khiển trung tâm lưu toàn bộ trạng thái, báo Khối giao diện và chấp hành đi ngủ và đưa cả hệ thống vào chế độ **Deep Sleep.** Tự động thức dậy khi có điện lưới trở lại hoặc khi người dùng nhấn nút encoder.
+```
+HopDoIoT/
+├── README.md, tinh_nang.md, huong_dan_su_dung.md, luong_giao_dien.txt, SCH_*.svg
+├── BackEnd/      ESP chính (ESP-IDF 6.1)          -> BackEnd/README.md
+└── FrontEnd/     ESP phụ (PlatformIO + Arduino)   -> FrontEnd/README.md
+```

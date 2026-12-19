@@ -1,98 +1,86 @@
 MẠNG: WI-FI + GIỜ SNTP + CẤP WI-FI QUA BLE
 ==========================================
-Phần khó (BLE, mã hóa, nói chuyện với app điện thoại) do component Espressif
-network_provisioning làm sẵn. Mình chỉ gọi vài hàm và nghe vài sự kiện.
+Code: mang.c, mang.h. Component: espressif/network_provisioning (BLE, Security 1).
 
 
-1. FSM DÙNG MODULE NÀY THẾ NÀO
-------------------------------
-  khoiTaoMang(hangDoi)   gọi 1 lần trong app_main. Có Wi-Fi đã lưu thì tự kết nối.
-  layTrangThaiMang()     MANG_MAT      chưa có IP              -> icon wifi_off
-                         MANG_CHUA_GIO có IP, chưa có giờ      -> icon wifi + dấu hỏi
-                         MANG_DU       có IP và có giờ         -> icon wifi
-  batDauCapWifi()        vào màn WIFI QR: bật BLE.
-  layChuoiQR()           chuỗi để ESP phụ vẽ QR.
-  dungCapWifi()          rời màn WIFI QR (Quay lại / hết giờ): tắt BLE.
+1. GIAO DIỆN CHO FSM (mang.h)
+-----------------------------
+  khoiTaoMang(hangDoi)   Gọi 1 lần trong app_main: Wi-Fi STA, SNTP, đăng ký sự kiện,
+                         tạo taskCapWifi (ưu tiên 3). Có Wi-Fi đã lưu thì tự kết nối.
+  layTrangThaiMang()     MANG_MAT       chưa có IP
+                         MANG_CHUA_GIO  có IP, lần có giờ gần nhất quá HAN_MAT_GIO_MS (70 s)
+                         MANG_DU        có IP, có giờ trong 70 s qua
+  batDauCapWifi()        Sinh mã pop 8 hex (esp_random) + chuỗi QR, gửi LENH_BAT cho taskCapWifi.
+  dungCapWifi()          Gửi LENH_TAT cho taskCapWifi.
+  layChuoiQR()           {"ver":"v1","name":"Tu Do IoT","pop":"<pop>","transport":"ble"}
+  layIP()                IP hiện tại, 0 = chưa có.
 
-Sự kiện module gửi vào hàng đợi cho FSM:
-  SU_KIEN_CAP_WIFI_TRANG_THAI  điện thoại đổi bước (trangThaiCap = CAP_...):
-      PROTOCOMM_TRANSPORT_BLE_CONNECTED            -> CAP_DA_KET_NOI
-      PROTOCOMM_SECURITY_SESSION_CREDENTIALS_MISMATCH -> CAP_SAI_POP (quét QR cũ)
-      NETWORK_PROV_WIFI_CRED_RECV                  -> CAP_DANG_VAO_WIFI
-      NETWORK_PROV_WIFI_CRED_FAIL                  -> CAP_SAI_MAT_KHAU / CAP_KHONG_THAY_MANG
-      NETWORK_PROV_WIFI_CRED_SUCCESS               -> CAP_DA_VAO_WIFI (chờ app đọc kết quả)
-      PROTOCOMM_TRANSPORT_BLE_DISCONNECTED         -> CAP_DA_NGAT (BLE tự phát lại, quét lại được)
-  SU_KIEN_CAP_WIFI_XONG  Wi-Fi mới có IP VÀ app đã đọc kết quả: báo khi điện thoại ngắt BLE
-                         sau CRED_SUCCESS, app không ngắt thì sau 15 s. Nhờ vậy app kịp
-                         hiện "connected" trước khi FSM tắt BLE.
-  Không có sự kiện "app đã đọc trạng thái": dùng lúc điện thoại ngắt BLE thay thế.
+Sự kiện gửi vào hàng đợi của FSM:
+  SU_KIEN_CAP_WIFI_TRANG_THAI   trangThaiCap = CAP_... (su_kien.h), xem mục 4.
+  SU_KIEN_CAP_WIFI_XONG         Wi-Fi mới có IP và app đã đọc kết quả, xem mục 4.
 
 
-2. WI-FI VÀ GIỜ
+2. HẰNG SỐ
+----------
+  KET_NOI_LAI_US     5 s     mất Wi-Fi -> hẹn kết nối lại
+  CHU_KY_SNTP_MS     60 s    chu kỳ hỏi giờ
+  HAN_MAT_GIO_MS     70 s    quá hạn này không có giờ -> MANG_CHUA_GIO
+  CHO_APP_DOC_US     15 s    chờ app ngắt BLE sau khi Wi-Fi mới có IP
+  Múi giờ "ICT-7". 3 máy chủ NTP: vn.pool.ntp.org, time.google.com, pool.ntp.org.
+
+
+3. WI-FI VÀ GIỜ
 ---------------
-Hàm ESP-IDF dùng tới:
-  esp_wifi_set_config + esp_wifi_connect   kết nối Wi-Fi.
-  esp_netif_sntp_init                      bật SNTP, đặt hàm khiCoGio được gọi mỗi lần có giờ.
-  esp_sntp_set_sync_interval(60000)        hỏi giờ mỗi 1 phút.
-  esp_sntp_restart                         hỏi giờ ngay (gọi mỗi lần có IP).
-  time() + localtime_r                     đọc giờ hiện tại (SNTP tự chỉnh đồng hồ).
+Khởi tạo: nvs_flash_init -> esp_netif_init -> event loop -> STA -> esp_wifi_init
+          -> esp_wifi_restore, WIFI_STORAGE_RAM -> esp_wifi_set_config(wifiDaLuu) -> esp_wifi_start
+          -> esp_netif_sntp_init (sync_cb = khiCoGio).
 
-Sự kiện nghe được (hàm xuLySuKienMang):
-  STA_DISCONNECTED   mất Wi-Fi -> 5 s sau thử kết nối lại.
-  GOT_IP             có IP -> hỏi giờ.
+xuLySuKienMang():
+  WIFI_EVENT_STA_START          có cấu hình -> esp_wifi_connect
+  WIFI_EVENT_STA_DISCONNECTED   coIP = false; không đang cấp Wi-Fi -> hẹn kết nối lại sau 5 s
+  IP_EVENT_STA_GOT_IP           coIP = true, lưu IP, esp_sntp_restart
 
-Hỏi giờ mỗi 1 phút; quá 1 phút (+10 s dư) không lấy được giờ thì coi như mất giờ (MANG_CHUA_GIO).
+khiCoGio() (SNTP lấy được giờ):
+  thoiDiemCoGio = tick hiện tại; esp_wifi_get_config -> wifiDaLuu.
+  wifiDaLuu là RTC_DATA_ATTR: giữ qua deep sleep, mất khi cắt nguồn.
 
 
-3. CẤP WI-FI QUA BLE
+4. CẤP WI-FI QUA BLE
 --------------------
-Cách dùng component, đúng 5 hàm:
-  network_prov_mgr_init(cauHinh)                      chọn BLE
-  network_prov_mgr_disable_auto_stop(1000)            không tự dừng, chỉ FSM ra lệnh tắt
-  network_prov_mgr_start_provisioning(SECURITY_1, maPop, tenBLE, NULL)   bắt đầu
-  network_prov_mgr_reset_wifi_sm_state_on_failure()   sau khi lỗi, cho gửi lại
-  network_prov_mgr_deinit()                           tắt BLE
+taskCapWifi (nhận lệnh từ hàng đợi hangDoiLenh):
+  LENH_BAT   network_prov_mgr_init (scheme BLE, scheme_event_handler NONE, wifi_conn_attempts = 3)
+             -> network_prov_mgr_disable_auto_stop(1000)
+             -> network_prov_mgr_start_provisioning(NETWORK_PROV_SECURITY_1, maPop, "Tu Do IoT", NULL)
+  LENH_TAT   network_prov_mgr_deinit; dừng hẹn báo xong.
+             Chưa có IP -> esp_wifi_disconnect, nạp lại wifiDaLuu, kết nối lại.
 
-Và 2 sự kiện (NETWORK_PROV_EVENT):
-  CRED_FAIL      không vào được -> báo FSM, cho gửi lại.
-  CRED_SUCCESS   vào được, có IP -> báo FSM. BLE tắt khi rời thông báo "Đã kết nối Wi-Fi" (3 s, app kịp đọc kết quả).
+Sự kiện -> trangThaiCap gửi FSM:
+  PROTOCOMM_TRANSPORT_BLE_CONNECTED                 CAP_DA_KET_NOI
+  PROTOCOMM_SECURITY_SESSION_CREDENTIALS_MISMATCH   CAP_SAI_POP
+  NETWORK_PROV_WIFI_CRED_RECV                       CAP_DANG_VAO_WIFI
+  NETWORK_PROV_WIFI_CRED_FAIL                       CAP_SAI_MAT_KHAU (AUTH_ERROR) / CAP_KHONG_THAY_MANG;
+                                                    network_prov_mgr_reset_wifi_sm_state_on_failure
+  NETWORK_PROV_WIFI_CRED_SUCCESS                    coCauHinh = true, daVaoWifi = true:
+                                                      điện thoại đang nối -> CAP_DA_VAO_WIFI, hẹn 15 s
+                                                      điện thoại đã ngắt  -> SU_KIEN_CAP_WIFI_XONG ngay
+  PROTOCOMM_TRANSPORT_BLE_DISCONNECTED              daVaoWifi -> SU_KIEN_CAP_WIFI_XONG
+                                                    còn lại   -> CAP_DA_NGAT (BLE tự quảng bá lại)
 
-Chuỗi QR (app Espressif đọc được):
-  {"ver":"v1","name":"PROV_xxxxxx","pop":"<mã ngẫu nhiên>","transport":"ble"}
+baoCapXong(): gửi SU_KIEN_CAP_WIFI_XONG đúng 1 lần (khi BLE ngắt hoặc hết hẹn 15 s).
 
-Hai chỗ cần nhớ:
-  - scheme_event_handler = NONE: giữ bộ nhớ Bluetooth, để lần sau còn cấp lại được.
-  - wifi_conn_attempts = 3: thử kết nối 3 lần mới báo CRED_FAIL. Để 0 (mặc định) thì chỉ cần
-    1 lần quá giờ bắt tay là báo sai mật khẩu; lần đầu hay bị vì BLE dùng chung ăng-ten với Wi-Fi.
-  - init / start / deinit chậm (~1 s) nên chạy trong taskCapWifi; FSM chỉ gửi lệnh.
-  - Không để component tự dừng: nó tự dừng sau 30 s, lúc đó FSM có thể đã vào lại màn WIFI QR
-    (BLE cũ còn chạy với mã pop cũ -> điện thoại báo Key mismatch, rồi BLE tắt giữa chừng).
-
-Luồng màn hình (chi tiết ở fsm.txt):
-  Quản trị (khi không phải MANG_DU) -> 11 WIFI QR -> THÔNG BÁO "Đã kết nối Wi-Fi"
-  (giờ SNTP tự lấy sau, icon wifi báo)
+Luồng màn hình: 11 WIFI QR -> 05 "Đã kết nối Wi-Fi" -> rời 05: dungCapWifi() (fsm.txt).
 
 
-4. LƯU WI-FI
-------------
-  - Lưu trong RTC RAM: giữ qua deep sleep, mất nguồn thì mất.
-  - Mỗi lần lấy được giờ thì lưu Wi-Fi đang dùng (esp_wifi_get_config)
-    -> Wi-Fi mới chỉ được lưu khi nó đã lấy được giờ.
-  - Tắt cấp Wi-Fi mà chưa có IP (cấp lỗi / bỏ dở) -> nạp lại Wi-Fi đã lưu.
-  - Thức dậy từ deep sleep: tự nối Wi-Fi đã lưu và hỏi giờ lại.
+5. LOG
+------
+  "Mang: bat BLE <tên>, pop <pop>"      "Mang: tat BLE"
+  "Mang: dien thoai ket noi BLE"        "Mang: dien thoai ngat BLE"
+  "Mang: sai ma pop"                    "Mang: nhan Wi-Fi \"<ssid>\", dang ket noi"
+  "Mang: co IP a.b.c.d"                 "Mang: co gio, luu Wi-Fi \"<ssid>\""
 
 
-5. CẤU HÌNH BUILD
+6. CẤU HÌNH BUILD
 -----------------
-  main/idf_component.yml   thêm espressif/network_provisioning
-  sdkconfig.defaults       flash 4 MB + app lớn, bật BLE NimBLE, security 1, 3 máy chủ NTP
-  Lần đầu nạp đủ bằng `idf.py flash` (đã đổi bảng phân vùng).
-
-
-6. CÁCH TEST
-------------
-  1. Bấm Quản trị -> log "dang cap Wi-Fi qua BLE", ESP phụ in "QR: {...}"
-     (chưa có màn QR thì dán chuỗi vào trang tạo mã QR bất kỳ).
-  2. App "ESP BLE Provisioning" quét QR, chọn Wi-Fi.
-  3. Log: "co IP" -> "SNTP dong bo xong" -> "da luu Wi-Fi".
-  4. Thử sai mật khẩu, tắt router, cho ngủ rồi đánh thức.
+  main/idf_component.yml   espressif/network_provisioning ^1.5.0
+  sdkconfig.defaults       flash 4 MB, PARTITION_TABLE_SINGLE_APP_LARGE, BT NimBLE,
+                           ESP_PROTOCOMM_SUPPORT_SECURITY_VERSION_1, LWIP_SNTP_MAX_SERVERS = 3

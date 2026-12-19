@@ -1,5 +1,6 @@
-PN532: FRAME LỆNH
-=================
+PN532: FRAME LỆNH VÀ CÁCH QUÉT
+==============================
+Code: pn532.c, pn532.h. Giao tiếp I2C 100 kHz, địa chỉ 0x24, SDA IO2, SCL IO3.
 
 Tài liệu gốc: NXP UM0701-02 PN532 User Manual (PN532_Datasheet.pdf, cùng thư mục này).
 Số mục và số trang ghi trong ngoặc là của tài liệu này.
@@ -134,3 +135,39 @@ Phản hồi: D5 4B NbTg Tg SENS_RES(2) SEL_RES NFCIDLength NFCID1[...]
     SENS_RES, SEL_RES   loại thẻ
     NFCIDLength         độ dài UID: 4, 7 hoặc 10 byte
     NFCID1              UID
+
+
+3.4. PowerDown 16 (§7.2.11, tr. 98)
+
+    Tham số        Giá trị   Ý nghĩa
+    -------------  --------  ------------------------------------------------
+    WakeUpEnable   80        bit 7 = I2C: gói I2C tới địa chỉ PN532 đánh thức nó
+
+    Dữ liệu:   D4 16 80               -> LEN = 3, LCS = FD
+    Tổng:      D4 + 16 + 80 = 16A     -> byte thấp 6A, DCS = 0x100 - 0x6A = 96
+    Frame:     00 00 FF 03 FD D4 16 80 96 00
+    Phản hồi:  D5 17 Status
+
+    Đánh thức qua I2C (§7.2.11, tr. 99): PN532 nhận ra địa chỉ của nó thì kéo giữ SCL
+    tới khi thạch anh chạy ổn định, rồi nhận lệnh như bình thường.
+
+
+4. CÁCH QUÉT TRONG DỰ ÁN
+------------------------
+khoiTaoPN532():
+  - Tạo bus I2C (kéo lên trong), thêm thiết bị 0x24.
+  - i2c_master_probe mỗi 1 s tới khi PN532 trả lời (đồng thời đánh thức PN532 sau deep sleep).
+  - Gửi SAMConfiguration, RFConfiguration (mục 3.1, 3.2), tạo task quetThe (ưu tiên 4).
+
+Mỗi lệnh (guiLenh): ghi frame -> chờ RDY (đọc byte trạng thái mỗi 10 ms) -> đọc ACK
+  -> chờ RDY -> đọc phản hồi.
+
+taskQuetThe:
+  coQuetThe = true  (màn chính)   đang PowerDown thì probe + chờ 5 ms; gửi 4A;
+                                  UID 4 byte khác 0 -> gửi SU_KIEN_THE; chờ 500 ms.
+                                  Thẻ UID 7 / 10 byte: bỏ qua.
+  coQuetThe = false (màn khác)    gửi PowerDown 1 lần; kiểm tra lại cờ mỗi 100 ms.
+
+datQuetThe(coQuet): FSM gọi trong chuyenMan() với coQuet = (màn mới là MÀN CHÍNH).
+
+nguPN532() (trước deep sleep): dừng taskQuetThe, gửi PowerDown.

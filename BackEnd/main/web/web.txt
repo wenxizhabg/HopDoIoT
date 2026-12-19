@@ -1,0 +1,57 @@
+WEB QUẢN TRỊ
+============
+Code: web.c, web.h, quantri.html (nhúng vào firmware bằng EMBED_TXTFILES).
+Máy chủ: esp_http_server, cổng 80, khởi động trong khoiTaoWeb(hangDoi).
+  HTTPD_DEFAULT_CONFIG + stack_size 6144, max_uri_handlers 8, lru_purge_enable.
+
+
+1. ROUTE
+--------
+  GET  /quantri              Trang quản trị (quantri.html)
+  GET  /quantri/trang-thai   JSON trạng thái
+  POST /quantri/dang-nhap    Thân: 6 chữ số
+  POST /quantri/quay-lai     Gửi SU_KIEN_WEB_QUAY_LAI
+  POST /quantri/mo-ngan      Thân: số ngăn 1..3 -> SU_KIEN_WEB_MO_NGAN
+  POST /quantri/thu-hoi      Thân: số ngăn 1..3 -> SU_KIEN_WEB_THU_HOI
+  GET  /log                  Trang log (HTML trong web.c, hỏi /log/moi mỗi 500 ms)
+  GET  /log/moi              Log mới từ lần lấy trước (layLogMoi, tối đa 2 KB)
+
+
+2. QUAN HỆ VỚI FSM
+------------------
+  - Đọc:  layThongTinWeb() -> ThongTinWeb (fsm.h): dangRanh, dangQuanTriWeb, manHinh,
+          nganDangThaoTac, soGiayConLai, coNguonAdapter, UID[3], thoiDiemLienKet[3],
+          nganDangMo[3], nganDangKhoa[3].
+  - Ghi:  chỉ gửi sự kiện SU_KIEN_WEB_... vào hàng đợi rồi chờ CHO_FSM_MS (100 ms),
+          sau đó trả JSON trạng thái mới. Làm được hay không do bảng điều hướng (fsm.txt).
+
+
+3. JSON TRẠNG THÁI
+------------------
+  Luôn có:            coAdapter, gio (Unix, 0 = chưa có giờ), ranh, dangNhap
+  Khi đã đăng nhập:   man, k, conGiay,
+                      ngan[3] = { uid ("" = trống, 8 hex), lienKet (Unix), cuaMo, khoa }
+
+
+4. ĐĂNG NHẬP VÀ PHIÊN
+---------------------
+dang-nhap, kiểm tra theo thứ tự:
+  1. Còn trong KHOA_SAU_SAI_MS (5 s) sau lần sai      -> 429 "Vừa nhập sai, chờ 5 giây"
+  2. Tủ không ở MÀN CHÍNH (!dangRanh)                  -> 409 "Tủ đang có người dùng"
+  3. Thân không đủ 6 ký tự                             -> 400 "Mã gồm 6 số"
+  4. kiemTraMaQuanTri() sai: đặt mốc khóa 5 s          -> 401 "Sai mã quản trị"
+  5. Đúng: phien = 16 byte esp_fill_random (32 hex),
+     Set-Cookie "phien=<hex>; Path=/; HttpOnly", gửi SU_KIEN_WEB_DANG_NHAP.
+
+daDangNhap() = dangQuanTriWeb VÀ cookie "phien" trùng phien.
+  quay-lai, mo-ngan, thu-hoi khi chưa đăng nhập -> 401 "Đã đăng xuất".
+  mo-ngan / thu-hoi số ngăn ngoài 1..3          -> 400 "Sai số ngăn".
+quay-lai: sau khi FSM xử lý, dangQuanTriWeb = false thì xóa phien.
+Hết TG_WEB (30 s) ở màn 14: FSM đặt dangQuanTriWeb = false -> phiên hết hiệu lực.
+
+
+5. TRANG quantri.html
+---------------------
+  - Hỏi /quantri/trang-thai mỗi 500 ms.
+  - Chưa đăng nhập: ô nhập 6 số. Đã đăng nhập: 3 ngăn (UID, giờ nhận, cửa, khóa),
+    nút Mở ngăn / Thu hồi, nút Quay lại, số giây còn lại.

@@ -1,195 +1,208 @@
 LUỒNG GIAO DIỆN - TỦ ĐỒ 3 NGĂN
 ==============================
 
-Màn hình TFT 320x240 (nằm ngang). Các màn xếp theo luồng, luồng ít màn hơn đứng trước.
+16 màn hình, dùng chung cho hai khối:
+  - ESP chính: enum ManHinh / ThongBao và bảng điều hướng trong BackEnd/main/fsm/fsm.c
+    (chi tiết: BackEnd/main/fsm/fsm.txt).
+  - ESP phụ:  bảng MAN[] và soanChu() trong FrontEnd/src/app_ui.cpp.
+Số màn, thứ tự thông báo ở hai bên phải khớp nhau.
 
 
-BỐ CỤC CHUNG (mọi màn)
-----------------------
+1. BỐ CỤC CHUNG
+---------------
   +--------------------------------------------------+
-  | [nguồn]          19:00  10/12/2026        [wifi] |  <- thanh trạng thái
+  | [nguồn]      19:00  10/12/2026            [wifi] |  thanh trạng thái
   +--------------------------------------------------+
-  |                                      | 1 [■][🔒] |
-  |            TIÊU ĐỀ                   |           |
-  |            mô tả                     | 2 [■][🔒] |
-  |                                      |           |
-  |            › tên nút đang chọn       | 3 [■][🔒] |
-  |                                      |           |
-  |  [ nút trái ]  [ nút giữa ]  [ nút phải ]        |
+  |  TIÊU ĐỀ                              | 1 [cửa][khóa]
+  |  mô tả                                | 2 [cửa][khóa]
+  |  › tên phần tử đang chọn              | 3 [cửa][khóa]
+  |  [ nút trái ] [ nút giữa ] [ nút phải ]          |
   +--------------------------------------------------+
 
 Thanh trạng thái:
-  - Trái: nguồn (điện lưới / pin).
-  - Giữa: giờ + ngày ("--:--" khi chưa có giờ).
-  - Phải: Wi-Fi (có gạch chéo khi chưa có mạng).
+  nguồn       adapter (pin có tia sét) / chạy pin (pin đầy)
+  giờ         "HH:MM  DD/MM/YYYY"; "--:--" khi chưa từng có giờ
+  wifi        3 trạng thái: mất Wi-Fi / có Wi-Fi chưa có giờ (dấu ?) / đủ
 
-Cột 3 ô ngăn (bên phải): trạng thái thực của 3 ngăn, giữ xuyên suốt mọi màn.
-  - Số ngăn 1, 2, 3.
-  - Biểu tượng thư mục: đóng = cửa đóng, mở = cửa đang mở.
-  - Biểu tượng khóa: khóa = servo khóa, mở = servo mở khóa.
-  - Màu ô: đỏ = có chủ, xám = trống, xanh = ngăn đang được nói tới trên màn.
+Cột 3 ô ngăn:
+  icon cửa    thư mục đóng / mở theo công tắc cửa
+  icon khóa   khóa / mở khóa theo lệnh servo
+  state ô     CHECKED = ngăn k của màn hiện tại; USER_1 = ngăn có chủ
 
-Vùng chữ (bên trái): tiêu đề (chữ lớn), mô tả (chữ nhỏ), dòng "› ..." là tên nút đang chọn.
+Vùng chữ:
+  - Tiêu đề, mô tả. Màn nhập mã: 6 ô mã thay cho mô tả. Màn QR: không có tiêu đề, QR bên phải.
+  - Dòng "› ...": tên nút / "Ngăn n" đang chọn. Ẩn ở màn nhập mã và màn QR.
 
-Hàng nút (dưới cùng): tối đa 3 nút biểu tượng ở vị trí trái / giữa / phải.
-  - Nút đang chọn: nền xanh.
-  - Nút bị tắt: màu xám, không chọn được.
-  - Màn không có nút thì không có hàng nút.
+Hàng nút: tối đa 3 nút icon. Chạy pin: các nút Nhận ngăn, Mở tạm, Trả ngăn, Mở ngăn bị tắt (DISABLED).
 
-
-QUY ƯỚC CHUNG
--------------
-  - k: ngăn đang thao tác.  N: số giây đếm ngược còn lại.
-  - Quay lại: về 01. MÀN CHÍNH; riêng 09. CHỌN NGĂN về 08. QUẢN TRỊ,
-    10. QUẢN LÝ NGĂN về 09. CHỌN NGĂN.
-  - Ngăn k vào 03. CHỜ MỞ CỬA vì một trong 4 lý do: gửi đồ / mở tạm / trả ngăn / quản trị.
-    FSM nhớ lý do này để chọn nội dung ở 05. THÔNG BÁO khi cửa đóng.
-  - Vào màn mới thì con trỏ về vị trí đầu tiên (nút trái); riêng 09. CHỌN NGĂN thì
-    con trỏ nằm sẵn ở ô của ngăn k (vào từ 08: ô ngăn 1).
-  - Nhánh quản trị: 07 -> 08 -> 09 -> 10. Mở ngăn / thu hồi xong thì về 08. QUẢN TRỊ.
-  - Thời gian chờ của màn đếm từ lúc vào màn, và đếm lại mỗi khi xoay encoder
-    hoặc có cửa (bất kỳ ngăn nào) đóng / mở.
+Quy ước:
+  k   ngăn đang thao tác     N   số giây còn lại của màn
+  Thời gian chờ đếm từ lúc vào màn, đặt lại khi xoay núm hoặc có cửa đóng / mở.
 
 
-00. KHỞI ĐỘNG
--------------
-Tiêu đề: "Đang khởi động"
-Mô tả:   "Vui lòng chờ"
-Nút:     không có.
-Chuyển màn:
-  - Khởi động xong                 -> 01. MÀN CHÍNH
+2. THỜI GIAN CHỜ
+----------------
+  3 s     05
+  15 s    02, 03, 06, 08, 09, 10, 15
+  30 s    07, 13, 14
+  180 s   11, 12
+  không   00, 01, 04
 
+
+3. CÁC MÀN
+----------
+
+00. KHỞI ĐỘNG  (ESP phụ tự hiện tới khi có gói đầu tiên)
+  Tiêu đề  "Đang khởi động"
+  Mô tả    "Vui lòng chờ"
 
 01. MÀN CHÍNH
--------------
-Tiêu đề: "Tủ gửi đồ"
-Mô tả:   "Vui lòng chạm thẻ để bắt đầu"
-Nút:     phải = Quản trị (biểu tượng khiên) - nút duy nhất của màn.
-Chuyển màn:
-  - Quản trị                       -> 07. NHẬP MÃ (6 ô đặt sẵn 000000)
-  - Chạm thẻ mới, tủ đã đầy        -> 05. THÔNG BÁO (tủ đầy)
-  - Chạm thẻ mới, còn ngăn trống   -> 02. NGĂN MỚI
-  - Chạm thẻ đang giữ ngăn         -> 06. THẺ ĐÃ ĐĂNG KÝ
-
+  Tiêu đề  "Tủ gửi đồ"
+  Mô tả    có adapter: "Vui lòng chạm thẻ để bắt đầu"
+           chạy pin:   "Đang mất điện / Tạm ngưng mở ngăn"
+  Nút      phải = Quản trị
+  Chuyển   chạm thẻ đang giữ ngăn        -> 06
+           chạm thẻ mới, còn ngăn trống  -> 02 (k = ngăn trống đầu tiên)
+           chạm thẻ mới, tủ đầy          -> 05 (tủ đầy)
+           Quản trị, mạng đủ             -> 07
+           Quản trị, chưa đủ mạng        -> 11
+           web đăng nhập                 -> 14
+  Ghi chú  Chỉ màn này quét thẻ. Chạy pin, đứng yên 30 s -> ngủ.
 
 02. NGĂN MỚI
-------------
-Tiêu đề: "Thẻ chưa đăng ký"
-Mô tả:   "Vui lòng nhận ngăn k trong N giây"   (N đếm ngược từ 15 s)
-Nút:     trái = Quay lại (←)
-         giữa = Nhận ngăn.
-Chuyển màn:
-  - Nhận ngăn                      -> 03. CHỜ MỞ CỬA (gửi đồ)
-  - 15 s không thao tác            -> 01. MÀN CHÍNH
+  Tiêu đề  "Thẻ chưa đăng ký"
+  Mô tả    có adapter: "Vui lòng nhận ngăn k trong N giây"
+           chạy pin:   "Đang mất điện / Chưa nhận ngăn được"
+  Nút      Quay lại | Nhận ngăn
+  Chuyển   Quay lại, hết giờ   -> 01
+           Nhận ngăn (adapter) -> 03 (gửi đồ)
 
-
-03. CHỜ MỞ CỬA
---------------
-Tiêu đề: "Ngăn k đã mở khóa"
-Mô tả:   "Vui lòng mở cửa trong N giây"   (N đếm ngược từ 10 s)
-Nút:     trái = Quay lại (←), khóa lại ngay.
-Chuyển màn:
-  - Cửa ngăn k mở                  -> 04. CỬA ĐANG MỞ
-  - Hết 10 s mà cửa chưa mở        -> 05. THÔNG BÁO (hết giờ)
-
+03. CHỜ MỞ CỬA  (ngăn k đã mở khóa)
+  Tiêu đề  "Ngăn k đã mở khóa"
+  Mô tả    "Vui lòng mở cửa trong N giây"
+  Nút      Quay lại
+  Chuyển   cửa ngăn k mở  -> 04
+           Quay lại       -> khóa ngăn k -> 01 / 08 (quản trị mở) / 14 (web mở)
+           web Quay lại   -> khóa ngăn k -> 14 (web mở)
+           hết giờ        -> khóa ngăn k -> 05 (hết giờ)
+  Lý do mở: gửi đồ / mở tạm / trả ngăn / quản trị / web.
 
 04. CỬA ĐANG MỞ
----------------
-Tiêu đề: "Cửa ngăn k đang mở"
-Mô tả:   "Vui lòng đóng cửa sau khi xong"
-Nút:     không có (cửa đang mở thì không thoát được).
-Chuyển màn:
-  - Cửa ngăn k đóng liên tục đủ 3 s -> 05. THÔNG BÁO (theo lý do mở)
-    (cửa mở lại trong 3 s thì đếm lại từ lần đóng sau)
-
+  Tiêu đề  "Cửa ngăn k đang mở"
+  Mô tả    "Vui lòng đóng cửa sau khi xong"
+  Chuyển   cửa ngăn k đóng -> cập nhật chủ ngăn theo lý do mở -> 05 (servo vẫn mở khóa)
 
 05. THÔNG BÁO
--------------
-Nội dung theo trường hợp:
-  Trường hợp     Tiêu đề                 Mô tả
-  tủ đầy         "Tủ đã hết ngăn"        "Vui lòng thử lại sau"
-  gửi đồ         "Đã khóa ngăn k"        "Ngăn k đã được gán cho thẻ này"
-  mở tạm        "Đã khóa ngăn k"        "Ngăn vẫn được giữ cho thẻ này"
-  trả ngăn       "Đã trả ngăn k"         "Cảm ơn quý khách"
-  hết giờ        "Đã khóa lại ngăn k"    "Cửa không được mở trong thời gian chờ"
-  sai mã         "Sai mã quản trị"       "Vui lòng thử lại"
-  quản trị mở    "Đã khóa ngăn k"        "Chủ ngăn giữ nguyên"
-  thu hồi        "Đã thu hồi ngăn k"     "Ngăn k đã trống"
-Nút:     không có.
-Chuyển màn:
-  - Sau 3 s, trường hợp quản trị mở / thu hồi  -> 08. QUẢN TRỊ
-  - Sau 3 s, các trường hợp còn lại            -> 01. MÀN CHÍNH
-
+  Trường hợp        Tiêu đề               Mô tả
+  tủ đầy            "Tủ đã hết ngăn"       "Vui lòng thử lại sau"
+  gửi đồ            "Đã khóa ngăn k"       "Ngăn k đã được gán cho thẻ này"
+  mở tạm            "Đã khóa ngăn k"       "Ngăn vẫn được giữ cho thẻ này"
+  trả ngăn          "Đã trả ngăn k"        "Cảm ơn quý khách"
+  hết giờ           "Đã khóa lại ngăn k"   "Cửa không được mở trong thời gian chờ"
+  sai mã            "Sai mã quản trị"      "Vui lòng thử lại"
+  quản trị / web    "Đã khóa ngăn k"       "Chủ ngăn giữ nguyên"
+  thu hồi           "Đã thu hồi ngăn k"    "Ngăn k đã trống"
+  đã lưu mã         "Đã lưu mã mới"        "Dùng mã trên ứng dụng cho lần sau"
+  đã kết nối Wi-Fi  "Đã kết nối Wi-Fi"     "Đồng hồ sẽ tự cập nhật"
+  Chuyển (hết 3 s)
+           đã lưu mã                                     -> 15
+           đã kết nối Wi-Fi: tắt BLE                     -> 15 (vào từ Cấu hình) / 01
+           web mở ngăn, cửa ngăn k đóng: khóa             -> 14
+           quản trị mở / thu hồi / hết giờ khi quản trị mở,
+             cửa ngăn k đóng: khóa                       -> 08
+           còn lại, cửa ngăn k đóng: khóa                -> 01
+           cửa ngăn k đang mở: ở lại, đóng cửa thì đếm lại 3 s
 
 06. THẺ ĐÃ ĐĂNG KÝ
-------------------
-Tiêu đề: "Ngăn k"
-Mô tả:   "mở tạm: giữ ngăn · Trả ngăn: kết thúc sử dụng"
-Nút:     trái = Quay lại (←)
-         giữa = mở tạm (biểu tượng cửa).
-         phải = Trả ngăn (biểu tượng đi ra).
-Chuyển màn:
-  - mở tạm                        -> 03. CHỜ MỞ CỬA (mở tạm)
-  - Trả ngăn                       -> 03. CHỜ MỞ CỬA (trả ngăn)
-  - 10 s không thao tác            -> 01. MÀN CHÍNH
-
+  Tiêu đề  "Ngăn k"
+  Mô tả    có adapter: "Mở tạm: giữ ngăn / Trả ngăn: kết thúc sử dụng"
+           chạy pin:   "Đang mất điện / Tạm ngưng mở ngăn"
+  Nút      Quay lại | Mở tạm | Trả ngăn
+  Chuyển   Quay lại, hết giờ  -> 01
+           Mở tạm (adapter)   -> 03 (mở tạm)
+           Trả ngăn (adapter) -> 03 (trả ngăn)
 
 07. NHẬP MÃ
------------
-Tiêu đề: "Nhập mã quản trị"
-Mô tả:   6 ô số (đặt sẵn 000000). Mã quản trị mặc định: 000000.
-Con trỏ (xoay để di chuyển, 8 vị trí):
-         [Quay lại] [ô1] [ô2] [ô3] [ô4] [ô5] [ô6] [Xác nhận]
-Thao tác:
-  - Xoay                           -> dời con trỏ qua 8 vị trí trên.
-  - Nhấn khi con trỏ ở một ô       -> vào chế độ SỬA ô đó (ô đổi kiểu hiển thị).
-      + Đang sửa, xoay             -> đổi số của ô (0..9, xoay vòng).
-      + Đang sửa, nhấn             -> thoát chế độ sửa, con trỏ vẫn ở ô đó.
-Chuyển màn:
-  - Quay lại                       -> 01. MÀN CHÍNH
-  - Xác nhận, mã đúng              -> 08. QUẢN TRỊ
-  - Xác nhận, mã sai               -> 05. THÔNG BÁO (sai mã)
-  - 30 s không thao tác            -> 01. MÀN CHÍNH
-
+  Tiêu đề  "Nhập mã quản trị"
+  Con trỏ  Quay lại | ô1..ô6 | Xác nhận   (8 vị trí; 6 ô bắt đầu trống "_")
+  Nhập     nhấn giữ ở một ô + xoay: đổi số 0..9; thả nút: chốt số
+  Chuyển   Quay lại, hết giờ              -> 01
+           Xác nhận, mã đúng              -> 08
+           Xác nhận, đủ 6 số nhưng sai    -> 05 (sai mã)
+           Xác nhận, chưa đủ 6 số         -> ở lại
 
 08. QUẢN TRỊ
-------------
-Tiêu đề: "Quản trị"
-Mô tả:   "Quản lý ngăn · Cấu hình quản trị"
-Nút:     trái = Quay lại (←)
-         giữa = Quản lý ngăn (biểu tượng tủ).
-         phải = Cấu hình quản trị (biểu tượng bánh răng).
-Chuyển màn:
-  - Quay lại                       -> 01. MÀN CHÍNH
-  - Quản lý ngăn                   -> 09. CHỌN NGĂN (con trỏ ở ô ngăn 1)
-  - Cấu hình quản trị              -> (chưa viết)
-  - 30 s không thao tác            -> 01. MÀN CHÍNH
-
+  Tiêu đề  "Quản trị"
+  Mô tả    có IP:     "Quản trị qua web: / a.b.c.d/quantri"
+           chưa có IP: "Quản lý ngăn / Cấu hình mã PIN, Wi-Fi"
+  Nút      Quay lại | Quản lý ngăn | Cấu hình
+  Chuyển   Quay lại, hết giờ -> 01
+           Quản lý ngăn      -> 09 (con trỏ ở ô ngăn 1)
+           Cấu hình          -> 15
 
 09. CHỌN NGĂN
--------------
-Tiêu đề: "Chọn ngăn"
-Mô tả:   "Xoay để chọn ngăn cần quản lý"
-Con trỏ (4 vị trí): [Quay lại] ở hàng nút, rồi [ô ngăn 1] [ô ngăn 2] [ô ngăn 3]
-         ở cột ô ngăn bên phải (ô đang chọn tô xanh).
-Chuyển màn:
-  - Quay lại                       -> 08. QUẢN TRỊ
-  - Chọn ô ngăn k                  -> 10. QUẢN LÝ NGĂN k
-  - 30 s không thao tác            -> 01. MÀN CHÍNH
-
+  Tiêu đề  "Chọn ngăn"
+  Mô tả    "Xoay để chọn ngăn cần quản lý"
+  Con trỏ  Quay lại | ô ngăn 1..3 (cột bên phải)
+  Chuyển   Quay lại, hết giờ -> 08
+           chọn ô ngăn       -> 10 (k = ngăn đó)
 
 10. QUẢN LÝ NGĂN
-----------------
-Tiêu đề: "Ngăn k"
-Mô tả:   "Có chủ" / "Đang trống"
-Nút:     trái = Quay lại (←)
-         giữa = Mở ngăn (biểu tượng cửa).
-         phải = Thu hồi (biểu tượng thùng rác).
-Chuyển màn:
-  - Quay lại                       -> 09. CHỌN NGĂN (con trỏ ở ô ngăn k)
-  - Mở ngăn                        -> 03. CHỜ MỞ CỬA (quản trị)
-                                      cửa mở -> 04 -> đóng đủ 3 s -> 05 (quản trị mở) -> 08
-                                      Quay lại / hết giờ ở 03 -> như luồng thường (về 01)
-  - Thu hồi                        -> xóa chủ ngăn k (không mở cửa)
-                                      -> 05. THÔNG BÁO (thu hồi) -> 08
-  - 30 s không thao tác            -> 01. MÀN CHÍNH
+  Tiêu đề  "Ngăn k"
+  Mô tả    "Có chủ" / "Đang trống"
+  Nút      Quay lại | Mở ngăn | Thu hồi
+  Chuyển   Quay lại          -> 09 (con trỏ ở ô ngăn k)
+           hết giờ           -> 08
+           Mở ngăn (adapter) -> 03 (quản trị)
+           Thu hồi           -> xóa chủ ngăn k -> 05 (thu hồi)
+
+11. WI-FI QR
+  Vùng chữ QR cấp Wi-Fi + một dòng theo bước của điện thoại + "Còn N giây"
+           chờ quét         "Quét bằng ứng dụng ESP BLE Provisioning"
+           đã kết nối       "Điện thoại đã kết nối, hãy chọn Wi-Fi"
+           sai mã QR        "Sai mã QR, hãy quét lại"
+           đang vào Wi-Fi   "Đang vào Wi-Fi…"
+           sai mật khẩu     "Sai mật khẩu, hãy gửi lại"
+           không thấy mạng  "Không thấy mạng, hãy gửi lại"
+           đã vào Wi-Fi     "Đã vào Wi-Fi, chờ điện thoại xác nhận"
+           điện thoại ngắt  "Điện thoại đã ngắt, hãy quét lại QR"
+  Nút      Quay lại
+  Chuyển   vào màn: bật BLE, QR mới
+           điện thoại đổi bước    -> ở lại, đếm lại 180 s
+           cấp Wi-Fi xong         -> 05 (đã kết nối Wi-Fi)
+           Quay lại: tắt BLE      -> 15 (vào từ Cấu hình) / 01
+           hết giờ: tắt BLE       -> 01
+
+12. MÃ MỚI QR
+  Vùng chữ QR otpauth:// + "Quét bằng ứng dụng xác thực, sau đó nhập mã / Còn N giây"
+  Nút      Quay lại | Tiếp tục
+  Chuyển   vào màn: sinh khóa TOTP mới (chưa lưu)
+           Quay lại -> 15
+           Tiếp tục -> 13
+           hết giờ  -> 08
+
+13. XÁC NHẬN MÃ MỚI
+  Tiêu đề  "Xác nhận mã mới"
+  Con trỏ, nhập: như 07
+  Chuyển   Quay lại                    -> 12
+           Xác nhận, khớp khóa mới     -> lưu khóa -> 05 (đã lưu mã)
+           Xác nhận, đủ 6 số nhưng sai -> xóa 6 ô, ở lại
+           hết giờ                     -> 08
+
+14. WEB
+  Tiêu đề  "Đang quản trị qua web"
+  Mô tả    "Tủ tạm ngưng sử dụng / Tự thoát sau N giây"
+  Nút      không có (thẻ, nút trên tủ bị bỏ qua)
+  Chuyển   web mở ngăn (adapter)   -> 03 (web)
+           web thu hồi             -> xóa chủ ngăn, ở lại, đếm lại 30 s
+           web Quay lại, hết giờ   -> đăng xuất -> 01
+
+15. CẤU HÌNH
+  Tiêu đề  "Cấu hình"
+  Mô tả    "Đổi mã PIN quản trị / Đổi Wi-Fi của tủ"
+  Nút      Quay lại | Mã PIN mới | Wi-Fi mới
+  Chuyển   Quay lại, hết giờ -> 08
+           Mã PIN mới        -> 12
+           Wi-Fi mới         -> 11
+
+(Dấu "/" trong mô tả là xuống dòng.)

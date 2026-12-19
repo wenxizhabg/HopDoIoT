@@ -1,59 +1,42 @@
 TOTP - MÃ QUẢN TRỊ THEO THỜI GIAN
-================================
-
-1. TOTP là gì
--------------
-TOTP (RFC 6238) là mã 6 số đổi mỗi 30 s, dùng chung với app xác thực như
-Google Authenticator, Microsoft Authenticator.
-Tủ và điện thoại cùng giữ một khóa bí mật (secret, 20 byte). Cùng secret, cùng giờ
-thì hai bên tính ra cùng một mã, nên không cần gửi mã qua mạng.
-Vì vậy tủ phải có giờ đúng (SNTP), giờ lệch quá thì mã không khớp.
+=================================
+Code: totp.c, totp.h. Chuẩn RFC 6238: mã 6 số, bước 30 s, HMAC-SHA1, secret 20 byte.
 
 
-2. Cách tính một mã (tinhTOTP)
+1. CÁCH TÍNH MỘT MÃ (tinhTOTP)
 ------------------------------
-  1. boDem = giờ Unix / 30, đổi thành 8 byte (byte cao trước).
-  2. h = HMAC-SHA1(secret, boDem), ra 20 byte.
-  3. viTri = 4 bit thấp của h[19]. Lấy 4 byte h[viTri..viTri+3], bỏ bit cao nhất
+  1. boDem = giờ Unix / 30 (BUOC_GIAY), ghi thành 8 byte, byte cao trước.
+  2. h = HMAC-SHA1(secret, boDem), 20 byte.
+  3. viTri = 4 bit thấp của h[19]; lấy 4 byte h[viTri..viTri+3], bỏ bit cao nhất
      -> số 31 bit -> chia lấy dư 1 000 000 -> mã 6 số.
 
-HMAC-SHA1 dùng thư viện mbedTLS có sẵn trong ESP-IDF (giao diện PSA):
-  psa_import_key     nạp secret thành khóa HMAC tạm
-  psa_mac_compute    tính HMAC
-  psa_destroy_key    hủy khóa tạm
+HMAC-SHA1 qua PSA Crypto (mbedTLS trong ESP-IDF):
+  psa_import_key (PSA_KEY_TYPE_HMAC, PSA_ALG_HMAC(PSA_ALG_SHA_1)) -> psa_mac_compute -> psa_destroy_key
 
 
-3. Các hàm (totp.h)
+2. CÁC HÀM (totp.h)
 -------------------
-  kiemTraTOTP(secret, ma)     So 6 số nhập với mã ở bước hiện tại, bước trước và bước sau
-                              (lệch ±30 s) để bù đồng hồ điện thoại lệch và thời gian gõ.
-  taoSecretTOTP(secret)       Sinh secret ngẫu nhiên 20 byte (esp_fill_random, số ngẫu nhiên phần cứng).
-  taoChuoiQRTOTP(secret, ...) Tạo chuỗi cho app xác thực quét:
-                                otpauth://totp/TuDo:quantri?secret=<BASE32>&issuer=TuDo
-                              Secret đổi sang Base32 (A-Z, 2-7): 20 byte -> 32 ký tự.
-                              Chuỗi 79 byte -> QR 37x37 ô, vừa ô QR 148 px bên ESP phụ.
+  kiemTraTOTP(secret, ma)     So 6 số với mã ở bước -1, 0, +1 (lệch ±30 s).
+  taoSecretTOTP(secret)       esp_fill_random, 20 byte.
+  taoChuoiQRTOTP(secret, ...) otpauth://totp/TuDo:quantri?secret=<BASE32>&issuer=TuDo
+                              Base32 (A-Z, 2-7): 20 byte -> 32 ký tự.
 
 
-4. FSM dùng thế nào (fsm.c)
+3. FSM DÙNG THẾ NÀO (fsm.c)
 ---------------------------
 Dữ liệu:
-  secretQuanTri, coSecretQuanTri   secret đã lưu, RTC RAM (giữ qua deep sleep, mất nguồn thì mất).
-  secretMoi, chuoiQRMaMoi          secret đang tạo ở màn MÃ MỚI, chỉ trong RAM, chưa lưu.
+  secretQuanTri, coSecretQuanTri   khóa đang dùng, RTC_DATA_ATTR.
+  secretMoi, chuoiQRMaMoi          khóa đang tạo ở màn 12, chỉ trong RAM.
 
-Đăng nhập (màn 07 NHẬP MÃ):
-  Chưa tạo secret thì mã là 000000. Đã tạo thì kiemTraTOTP(secretQuanTri, maDangNhap).
-  Chỉ vào được NHẬP MÃ khi mạng MANG_DU (có giờ SNTP trong 1 phút qua),
-  không thì nút Quản trị dẫn sang cấp Wi-Fi.
+kiemTraMaQuanTri(ma) (màn 07 và đăng nhập web):
+  coSecretQuanTri -> kiemTraTOTP(secretQuanTri, ma); chưa có -> so với 000000.
+  Vào 07 chỉ khi MANG_DU.
 
 Tạo mã mới:
-  08 QUẢN TRỊ, nút "Mã mới"   -> taoMaMoi(): sinh secretMoi + chuỗi QR.
-  12 MÃ MỚI QR                -> app xác thực quét QR. Tiếp tục để sang bước xác nhận.
-  13 XÁC NHẬN MÃ MỚI          -> nhập mã app đang hiện:
-                                   khớp: luuMaMoi() chép secretMoi đè secretQuanTri,
-                                         báo "Đã lưu mã mới", về QUẢN TRỊ.
-                                   sai:  xóa 6 ô, nhập lại.
-  Quay lại / hết giờ thì secret cũ giữ nguyên.
-  Phải nhập đúng mới lưu: chắc chắn app đã quét đúng QR, tránh lưu secret mà
-  điện thoại không có (lúc đó không ai đăng nhập được nữa).
-
-Nhập 6 số (cả màn 07 và 13): xoay chọn ô, giữ nút + xoay để đổi số, thả nút là chốt.
+  15 CẤU HÌNH, Mã PIN mới   -> taoMaMoi(): sinh secretMoi + chuoiQRMaMoi -> 12 MÃ MỚI QR
+  12 MÃ MỚI QR, Tiếp tục    -> 13 XÁC NHẬN MÃ MỚI
+  13, Xác nhận:
+      kiemTraTOTP(secretMoi, ma) đúng -> luuMaMoi(): secretQuanTri = secretMoi,
+                                         coSecretQuanTri = true -> 05 "Đã lưu mã mới" -> 15
+      sai                              -> xóa 6 ô, ở lại 13
+  Quay lại / hết giờ ở 12, 13: secretQuanTri giữ nguyên.
